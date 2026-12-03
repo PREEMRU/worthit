@@ -71,6 +71,8 @@ type form struct {
 	SpecsID                               int64
 	ConflictTarget, ConflictMessage       string
 	ConflictID                            int64
+	PairChoice                            map[int64]bool
+	PairError                             bool
 }
 
 type page struct {
@@ -127,6 +129,7 @@ func New(db *store.Store, secureCookie bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
 	mux.HandleFunc("GET /c/{category}", a.index)
+	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
 	for _, route := range []struct {
 		path      string
@@ -214,9 +217,13 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	var input form
-	if raw := r.URL.Query().Get("specs"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id < 1 {
+	query := r.URL.Query()
+	if query.Has("a") || query.Has("b") {
+		input.PairChoice = selectedOffers([]string{query.Get("a"), query.Get("b")})
+	}
+	if raw := query.Get("specs"); raw != "" {
+		id, ok := offerID(raw)
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
@@ -244,7 +251,7 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if input.SpecsID != 0 && !containsOffer(comparison, input.SpecsID) {
+	if _, found := findOffer(comparison, input.SpecsID); input.SpecsID != 0 && !found {
 		http.NotFound(w, r)
 		return
 	}
@@ -299,8 +306,9 @@ func (a *app) post(operation action) http.HandlerFunc {
 				return
 			}
 			if operation != setBudget {
-				id, err = strconv.ParseInt(r.PathValue("id"), 10, 64)
-				if err != nil || id < 1 {
+				var ok bool
+				id, ok = offerID(r.PathValue("id"))
+				if !ok {
 					http.NotFound(w, r)
 					return
 				}
@@ -418,20 +426,20 @@ func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now t
 		handlePostError(w, r, err)
 		return
 	}
-	if id != 0 && !containsOffer(comparison, id) {
+	if _, found := findOffer(comparison, id); id != 0 && !found {
 		http.NotFound(w, r)
 		return
 	}
 	render(w, status, category, comparison, key, input)
 }
 
-func containsOffer(comparison store.Comparison, id int64) bool {
+func findOffer(comparison store.Comparison, id int64) (compare.Offer, bool) {
 	for _, offer := range comparison.Offers {
 		if offer.ID == id {
-			return true
+			return offer, true
 		}
 	}
-	return false
+	return compare.Offer{}, false
 }
 
 func handlePostError(w http.ResponseWriter, r *http.Request, err error) {

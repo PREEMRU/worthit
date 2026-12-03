@@ -85,6 +85,27 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
 .add button, .edit button { width: 100%; margin-top: 14px; }
 .error { margin-top: 4px; font-size: .87rem; }
 
+.pair-picker { margin: 12px 0; }
+.pair-instructions { margin: 8px 0; }
+.pair-choice { display: flex; align-items: center; gap: 7px; padding: 8px 0; cursor: pointer; }
+.pair-choice input { accent-color: var(--green); }
+.pair-page { max-width: 880px; }
+.pair-intro h1 { margin: 10px 0; font-size: clamp(1.9rem, 6vw, 3.2rem); }
+.pair-intro p { color: var(--ink-muted); }
+.pair-modes { margin-bottom: 12px; }
+.pair-table { width: 100%; table-layout: fixed; border-spacing: 0; background: var(--surface); }
+.pair-table thead { position: sticky; top: 0; z-index: 1; background: #e6eee2; }
+.pair-table th, .pair-table td { padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.pair-table thead th { width: 50%; border-bottom: 2px solid var(--green); }
+.pair-table td + td, .pair-table thead th + th { border-left: 1px solid var(--line); }
+.pair-condition { display: block; color: var(--ink-muted); font-weight: 400; }
+.pair-letter { color: var(--green); margin-right: 4px; }
+.pair-section { background: #e6eee2; }
+.pair-parameter th { background: #f3f5ef; border-top: 1px solid var(--line); }
+.pair-mark { display: inline-block; margin-left: 4px; color: var(--green); font-size: .85rem; }
+.pair-unknown { color: var(--ink-muted); }
+.pair-actions a { display: block; margin-top: 8px; color: var(--green); }
+
 @media (max-width: 720px) {
   main { padding: 26px 15px; }
   .workspace { grid-template-columns: 1fr; }
