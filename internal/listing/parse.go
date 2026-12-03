@@ -191,9 +191,9 @@ func rubles(value string) string {
 
 func condition(value string) string {
 	switch schemaTerm(value) {
-	case "newcondition", "новый", "новое", "новая":
+	case "newcondition", "новый", "новое", "новая", "новый, запечатан", "запечатан", "запечатанный":
 		return "new"
-	case "usedcondition", "б/у", "б/у устройство", "бывший в употреблении", "подержанный":
+	case "usedcondition", "б/у", "бу", "б.у.", "б/у устройство", "бывший в употреблении", "подержанный":
 		return "used"
 	default:
 		return ""
@@ -201,51 +201,6 @@ func condition(value string) string {
 }
 
 var rubleLine = regexp.MustCompile(`(?i)^([0-9][0-9 \x{00a0}\x{202f}]*)\s*(?:₽|руб\.?|rub)$`)
-
-func FromText(body string) Draft {
-	values := newValues()
-	lines := strings.Split(body, "\n")
-	var unlabelledPrice, copiedDescription string
-	for i, line := range lines {
-		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "•·"))
-		if label, value, _ := strings.Cut(line, ":"); strings.EqualFold(strings.TrimSpace(label), "Описание") && copiedDescription == "" {
-			copiedDescription = description(strings.TrimSpace(strings.Join(append([]string{value}, lines[i+1:]...), "\n")))
-		}
-		if label, value, ok := strings.Cut(line, ":"); ok {
-			values.add(label, value)
-		} else if fieldFor(line) != "" && i+1 < len(lines) && fieldFor(lines[i+1]) == "" && !strings.Contains(lines[i+1], ":") {
-			values.add(line, lines[i+1])
-		}
-		if match := rubleLine.FindStringSubmatch(line); match != nil {
-			price := rubles(match[1])
-			if price != "" && unlabelledPrice == "" {
-				unlabelledPrice = price
-			} else if price != "" && price != unlabelledPrice {
-				unlabelledPrice = "?"
-			}
-		}
-	}
-	firsts := make([]string, 0, 2)
-	for _, line := range lines {
-		if line = strings.TrimSpace(line); line != "" {
-			firsts = append(firsts, line)
-		}
-		if len(firsts) == 2 {
-			break
-		}
-	}
-	// Recognize the common copied heading followed immediately by the price.
-	if len(firsts) == 2 && !strings.Contains(firsts[0], ":") && fieldFor(firsts[0]) == "" &&
-		rubleLine.MatchString(firsts[1]) && unlabelledPrice != "?" {
-		if !values.seen["title"] {
-			values.add("название", firsts[0])
-		}
-		if !values.seen["price"] {
-			values.add("цена", firsts[1])
-		}
-	}
-	return Draft{Title: values.data["title"], Price: values.data["price"], Condition: values.data["condition"], Description: copiedDescription, Specs: values.specs()}
-}
 
 type fields struct {
 	data map[string]string
@@ -256,11 +211,11 @@ func newValues() fields {
 	return fields{data: make(map[string]string), seen: make(map[string]bool)}
 }
 
-func (f fields) add(label, value string) {
+func (f fields) add(label, value string) bool {
 	name := fieldFor(label)
 	value = normalize(name, strings.TrimSpace(value))
 	if value == "" {
-		return
+		return false
 	}
 	if f.seen[name] && f.data[name] != value {
 		delete(f.data, name)
@@ -268,6 +223,7 @@ func (f fields) add(label, value string) {
 		f.data[name] = value
 	}
 	f.seen[name] = true
+	return true
 }
 
 func (f fields) specs() map[string]string {
@@ -282,43 +238,9 @@ func (f fields) specs() map[string]string {
 	return result
 }
 
-func fieldFor(label string) string {
-	label = strings.Join(strings.Fields(strings.ToLower(label)), " ")
-	switch label {
-	case "название", "заголовок", "модель", "title", "name":
-		return "title"
-	case "цена", "цена объявления", "price":
-		return "price"
-	case "состояние", "состояние товара", "condition":
-		return "condition"
-	case "процессор", "модель процессора", "cpu", "processor":
-		return "cpu"
-	case "видеокарта", "модель видеокарты", "графический процессор", "gpu", "graphics card":
-		return "gpu"
-	case "оперативная память", "объём оперативной памяти", "объем оперативной памяти", "объем оперативной памяти (ram)", "объём оперативной памяти (ram)", "озу", "ram":
-		return "ram_gb"
-	case "память", "встроенная память", "объём ssd", "объем ssd", "объём встроенной памяти", "объем встроенной памяти", "объем постоянной памяти (rom)", "объём постоянной памяти (rom)", "объём накопителя", "объем накопителя", "объём жесткого диска", "объем жесткого диска", "накопитель", "ssd", "storage", "internal storage":
-		return "storage_gb"
-	case "диагональ", "диагональ экрана", "экран", "screen size", "display size":
-		return "screen_hundredths"
-	case "частота обновления", "частота обновления экрана", "refresh rate":
-		return "refresh_hz"
-	case "вес", "масса", "weight":
-		return "weight_g"
-	case "операционная система", "ос", "os", "operating system":
-		return "os"
-	case "ёмкость аккумулятора", "емкость аккумулятора", "ёмкость батареи", "емкость батареи", "battery capacity":
-		return "battery_mah"
-	case "состояние аккумулятора", "здоровье аккумулятора", "максимальная ёмкость аккумулятора", "максимальная емкость аккумулятора", "battery health":
-		return "battery_health_pct"
-	case "esim", "поддержка esim":
-		return "esim"
-	default:
-		return ""
-	}
-}
+var displayUnit = regexp.MustCompile(`^(?:(?:"|″|”|дюйм(?:а|ов)?|in|inch(?:es)?)(?:$|[ (].*)|$)`)
 
-var measurement = regexp.MustCompile(`^([0-9]+(?:[.,][0-9]{1,3})?)\s*(.*)$`)
+var measurement = regexp.MustCompile(`^([0-9]{1,3}(?: [0-9]{3})+|[0-9]+(?:[.,][0-9]{1,3})?)\s*(.*)$`)
 
 func normalize(name, value string) string {
 	switch name {
@@ -335,7 +257,13 @@ func normalize(name, value string) string {
 		}
 		return rubles(value)
 	case "cpu", "gpu":
-		return value
+		value, ok := compare.ParseSpecText(value)
+		if ok {
+			return value
+		}
+		return ""
+	case "ram_gb", "storage_gb":
+		return memoryGB(name, value)
 	case "os":
 		value = strings.ToLower(value)
 		for _, os := range []string{"ios", "android"} {
@@ -346,9 +274,9 @@ func normalize(name, value string) string {
 		return ""
 	case "esim":
 		switch strings.ToLower(value) {
-		case "да", "есть", "true", "yes", "поддерживается":
+		case "да", "есть", "true", "yes", "поддерживается", "поддержка есть", "+":
 			return "1"
-		case "нет", "false", "no", "не поддерживается":
+		case "нет", "false", "no", "не поддерживается", "поддержки нет", "-":
 			return "0"
 		}
 		return ""
@@ -366,22 +294,11 @@ func normalize(name, value string) string {
 	if match == nil {
 		return ""
 	}
-	number, unit := strings.ReplaceAll(match[1], ",", "."), strings.TrimSpace(match[2])
+	number, unit := strings.NewReplacer(",", ".", " ", "").Replace(match[1]), strings.TrimSpace(match[2])
 	scale := float64(1)
 	switch name {
-	case "ram_gb", "storage_gb":
-		switch unit {
-		case "", "гб", "gb":
-		case "тб", "tb":
-			scale = 1000
-		case "мб", "mb":
-			scale = 1.0 / 1024
-		default:
-			return ""
-		}
 	case "screen_hundredths":
-		unit, _, _ = strings.Cut(unit, " (")
-		if slices.Contains([]string{"", `"`, "″", "”", "дюйм", "дюйма", "дюймов", "in", "inch", "inches"}, unit) {
+		if displayUnit.MatchString(unit) {
 			return number
 		}
 		return ""
@@ -398,7 +315,8 @@ func normalize(name, value string) string {
 			return ""
 		}
 	case "battery_mah":
-		if unit != "" && unit != "мач" && unit != "ма·ч" && unit != "mah" && unit != "ма⋅ч" {
+		unit = strings.NewReplacer(" ", "", "·", "", "⋅", "", "∙", "", "*", "", "×", "", "•", "", "-", "").Replace(unit)
+		if unit != "" && unit != "мач" && unit != "mah" {
 			return ""
 		}
 	case "battery_health_pct":

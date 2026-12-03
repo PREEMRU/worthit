@@ -3,14 +3,14 @@
   <details class="spec-fields" id="{{.Prefix}}-specs" {{if .OpenSpecs}}open{{end}}>
     <summary>Характеристики</summary>
     {{if eq .Category "phone"}}
-      {{template "spec-input" (.SpecInput "storage_gb" "Встроенная память, ГБ" "numeric" "Без карты памяти. Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
-      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память, ГБ" "numeric" "Укажите объём физической памяти.")}}
+      {{template "spec-input" (.SpecInput "storage_gb" "Встроенная память (ПЗУ), ГБ" "numeric" "Без карты памяти. Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
+      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память (ОЗУ), ГБ" "numeric" "Укажите объём физической памяти.")}}
       {{template "spec-input" (.SpecInput "battery_health_pct" "Состояние аккумулятора, %" "numeric" "Введите значение, которое показывает смартфон.")}}
       {{template "spec-input" (.SpecInput "screen_hundredths" "Диагональ, дюймы" "decimal" "")}}
     {{else}}
       {{template "spec-input" (.SpecInput "cpu" "Процессор" "text" "")}}
       {{template "spec-input" (.SpecInput "gpu" "Видеокарта" "text" "Можно указать «Встроенная», если известен только тип.")}}
-      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память, ГБ" "numeric" "")}}
+      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память (ОЗУ), ГБ" "numeric" "")}}
       {{template "spec-input" (.SpecInput "storage_gb" "Общий объём накопителей, ГБ" "numeric" "Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
     {{end}}
     <details class="spec-fields" {{if .OpenExtraSpecs}}open{{end}}>

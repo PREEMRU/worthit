@@ -130,7 +130,7 @@ func knsFields(root *html.Node, values fields) {
 			continue
 		}
 		label := nodeText(node)
-		if strings.EqualFold(label, "Объём памяти") {
+		if normalizeLabel(label) == "объем памяти" {
 			label = "Оперативная память"
 		}
 		if fieldFor(label) == "" && label != "Количество SIM-карт" {

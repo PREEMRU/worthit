@@ -74,11 +74,21 @@ func TestListingImportFallbackKeepsSource(t *testing.T) {
 	if got := formFrom(t, failed, category+"/offers").Get("source_url"); got != source {
 		t.Fatalf("source after failed import is %q", got)
 	}
-	form.Set("listing_text", "Название: ThinkPad T480\nЦена: 25000 ₽\nСостояние: Б/у\nОЗУ: 16 ГБ")
+	form.Set("listing_text", "Название: ThinkPad T480\nЦена: 25000 ₽\nСостояние: Б/у\nОЗУ — 16 ГБ; ПЗУ — 512 ГБ SSD")
 	preview := request(t, browser, "POST", site.URL+category+"/import", form, http.StatusOK)
 	offer := formFrom(t, preview, category+"/offers")
-	if offer.Get("source_url") != source || offer.Get("ram_gb") != "16" || offer.Get("title") != "ThinkPad T480" {
+	if offer.Get("source_url") != source || offer.Get("ram_gb") != "16" || offer.Get("storage_gb") != "512" || offer.Get("title") != "ThinkPad T480" {
 		t.Fatal("pasted listing did not populate the draft")
 	}
 	offerCount(t, preview, 0)
+
+	phonePage := request(t, browser, "GET", site.URL+"/c/phone", nil, http.StatusOK)
+	phoneForm := formFrom(t, phonePage, "/c/phone/import")
+	phoneForm.Set("listing_text", "Pixel 8\n25 000 ₽\nСостояние: Б/у\nОЗУ/ПЗУ: 8/128 ГБ")
+	phonePreview := request(t, browser, "POST", site.URL+"/c/phone/import", phoneForm, http.StatusOK)
+	phoneOffer := formFrom(t, phonePreview, "/c/phone/offers")
+	if phoneOffer.Get("ram_gb") != "8" || phoneOffer.Get("storage_gb") != "128" {
+		t.Fatal("paired capacities did not populate both phone fields")
+	}
+	offerCount(t, phonePreview, 0)
 }
