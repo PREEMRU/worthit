@@ -1,0 +1,15 @@
+[Unit]
+Description=Public Tuna tunnel for Worth Buying
+Wants=network-online.target caddy.service
+After=network-online.target caddy.service
+
+[Service]
+Type=exec
+User=%i
+WorkingDirectory=/home/%i
+ExecStart=/home/%i/.local/bin/tuna-am http 8081 --domain=happy-lynx-5980.a.tuna.free --inspect=false
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

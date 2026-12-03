@@ -19,6 +19,14 @@ sudo systemctl start worth-buying-deploy.service
 
 Для проверки используется `https://happy-lynx-5980.a.tuna.free/`. Если публичный адрес поменяется, задайте `WORTH_BUYING_PUBLIC_URL` в `/etc/default/worth-buying-deploy`. Прокси и агент туннеля должны быть запущены на VM.
 
+На `ubuntu-lab-2` агент Tuna работает от пользователя `preem` и использует его действующую конфигурацию. Чтобы туннель к Caddy на порту 8081 поднимался после перезагрузки, установите unit:
+
+```sh
+sudo install -m 0644 deploy/worth-buying-tuna@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now worth-buying-tuna@preem.service
+```
+
 Выкладка сверяет SHA-256, сохраняет снимок SQLite перед обновлением и перезапускает `worth-buying.service`. Если локальная проверка не проходит, скрипт восстанавливает предыдущий бинарник и прекращает попытки установить тот же коммит. База остаётся на месте, снимок доступен в `/var/lib/worth-buying-deploy/before-update.sqlite`. Если локальная проверка прошла, но HTTPS недоступен, журнал укажет на сбой публичной проверки.
 
 ```sh
