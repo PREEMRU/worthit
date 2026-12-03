@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Стоит брать? — сравнение ноутбуков</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1>Стоит брать?</h1>
+      <p>Сравнение новых и б/у ноутбуков по бюджету</p>
+    </header>
+    {{if .Message}}<p class="notice" role="alert">{{.Message}}</p>{{end}}
+    <section class="budget" aria-labelledby="budget-label">
+      <form method="post" action="/budget">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="version" value="{{if index .Form.Errors "budget"}}{{.Form.Version}}{{else}}{{.Version}}{{end}}">
+        <label id="budget-label" for="budget">Мой бюджет</label>
+        <div class="inline">
+          <div class="money">
+            <input id="budget" name="budget" inputmode="numeric" placeholder="30 000" required
+              value="{{if index .Form.Errors "budget"}}{{.Form.Budget}}{{else if .Budget}}{{rubles .Budget}}{{end}}"
+              {{if index .Form.Errors "budget"}}aria-invalid="true" aria-describedby="budget-error"{{end}}>
+            <span aria-hidden="true">₽</span>
+          </div>
+          <button type="submit">Сохранить</button>
+        </div>
+        {{with index .Form.Errors "budget"}}<p class="error" id="budget-error" role="alert">{{.}}</p>{{end}}
+      </form>
+    </section>
+    <div class="workspace">
+      <section aria-labelledby="add-heading">
+        <h2 id="add-heading">Добавить ноутбук</h2>
+        <form class="add" method="post" action="/offers">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="create_key" value="{{.NewKey}}">
+          {{template "offer-fields" .AddFields}}
+          <button type="submit">Добавить в сравнение</button>
+        </form>
+      </section>
+      <section aria-labelledby="offers-heading">
+        <h2 id="offers-heading">Мои варианты</h2>
+        {{if .Offers}}
+          {{if not .Budget}}<p class="muted">Укажите бюджет, чтобы увидеть разницу для каждого варианта.</p>{{end}}
+          <ul class="offers">
+            {{range .Offers}}
+              <li class="offer">
+                <div class="offer-heading">
+                  <h3>{{.Title}}</h3>
+                  <span class="condition {{.Condition}}">{{if eq .Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+                </div>
+                {{if .SourceURL}}<a class="source" href="{{.SourceURL}}">Открыть объявление</a>{{end}}
+                {{if .ExtraCost}}
+                  {{if eq .Total .Price}}<p class="hint">Доплат нет</p>
+                  {{else}}<p class="hint">Доплаты — {{rubles .ExtraCost}} ₽</p>{{end}}
+                  <p class="total">Итого {{rubles .Total}} ₽</p>
+                {{else}}
+                  <p class="hint">Доплаты нужно уточнить</p>
+                {{end}}
+                {{if .ExtraNote}}<p class="hint">{{.ExtraNote}}</p>{{end}}
+                {{if $.Budget}}
+                  <p class="status {{if lt .Total $.Budget}}under{{else if gt .Total $.Budget}}over{{end}}">
+                    {{status $.Budget .Total}}{{if not .ExtraCost}} по цене объявления{{end}}
+                  </p>
+                  {{if .ExtraCost}}
+                    {{$limit := .SellerLimit $.Budget}}
+                    {{if gt $limit 0}}<p class="seller-limit">Максимум для торга — {{rubles $limit}} ₽</p>
+                    {{else}}<p class="status over">Доплаты исчерпывают бюджет.</p>{{end}}
+                  {{end}}
+                {{end}}
+                <form method="post" action="/offers/{{.ID}}/price">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="version" value="{{if eq $.Form.EditID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
+                  <label for="price-{{.ID}}">Цена</label>
+                  <div class="inline">
+                    <div class="money">
+                      <input id="price-{{.ID}}" name="price" inputmode="numeric" required
+                        value="{{if eq $.Form.EditID .ID}}{{$.Form.EditPrice}}{{else}}{{rubles .Price}}{{end}}"
+                        {{if eq $.Form.EditID .ID}}aria-invalid="true" aria-describedby="price-error-{{.ID}}"{{end}}>
+                      <span aria-hidden="true">₽</span>
+                    </div>
+                    <button class="secondary" type="submit">Сохранить</button>
+                  </div>
+                  {{if eq $.Form.EditID .ID}}<p class="error" id="price-error-{{.ID}}" role="alert">{{index $.Form.Errors "price"}}</p>{{end}}
+                </form>
+                <details {{if eq $.Form.DetailsID .ID}}open{{end}}>
+                  <summary>Редактировать вариант</summary>
+                  <form class="edit" method="post" action="/offers/{{.ID}}/edit">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="version" value="{{if eq $.Form.DetailsID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
+                    {{template "offer-fields" ($.EditFields .)}}
+                    <button type="submit">Сохранить вариант</button>
+                  </form>
+                  <form method="post" action="/offers/{{.ID}}/delete">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="version" value="{{.Version}}">
+                    <button class="remove" type="submit">Удалить вариант</button>
+                  </form>
+                </details>
+              </li>
+            {{end}}
+          </ul>
+        {{else}}
+          <p class="empty">Добавьте ноутбук, чтобы сравнить его цену с бюджетом.</p>
+        {{end}}
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+
+{{define "offer-fields"}}
+          <label for="{{.Prefix}}-model">Модель</label>
+          <input id="{{.Prefix}}-model" name="title" value="{{.Title}}" placeholder="Например, HP Victus 15" required
+            {{if index .Errors "title"}}aria-invalid="true" aria-describedby="{{.Prefix}}-model-error"{{end}}>
+          {{with index .Errors "title"}}<p class="error" id="{{$.Prefix}}-model-error" role="alert">{{.}}</p>{{end}}
+          <label for="{{.Prefix}}-price">Цена</label>
+          <div class="money">
+            <input id="{{.Prefix}}-price" name="price" inputmode="numeric" value="{{.Price}}" placeholder="36 000" required
+              {{if index .Errors "offerPrice"}}aria-invalid="true" aria-describedby="{{.Prefix}}-price-error"{{end}}>
+            <span aria-hidden="true">₽</span>
+          </div>
+          {{with index .Errors "offerPrice"}}<p class="error" id="{{$.Prefix}}-price-error" role="alert">{{.}}</p>{{end}}
+          <fieldset {{if index .Errors "condition"}}aria-describedby="{{.Prefix}}-condition-error"{{end}}>
+            <legend>Состояние</legend>
+            <div class="choices">
+              <label><input type="radio" name="condition" value="new" required {{if eq .Condition "new"}}checked{{end}}> Новый</label>
+              <label><input type="radio" name="condition" value="used" required {{if eq .Condition "used"}}checked{{end}}> Б/у</label>
+            </div>
+          </fieldset>
+          {{with index .Errors "condition"}}<p class="error" id="{{$.Prefix}}-condition-error" role="alert">{{.}}</p>{{end}}
+          <label for="{{.Prefix}}-source-url">Ссылка на объявление</label>
+          <input id="{{.Prefix}}-source-url" name="source_url" type="url" maxlength="2048" placeholder="https://…" value="{{.SourceURL}}"
+            {{if index .Errors "sourceURL"}}aria-invalid="true" aria-describedby="{{.Prefix}}-source-error"{{end}}>
+          {{with index .Errors "sourceURL"}}<p class="error" id="{{$.Prefix}}-source-error" role="alert">{{.}}</p>{{end}}
+          <label for="{{.Prefix}}-extra-cost">Обязательные доплаты</label>
+          <div class="money">
+            <input id="{{.Prefix}}-extra-cost" name="extra_cost" inputmode="numeric" value="{{.ExtraCost}}"
+              aria-describedby="{{.Prefix}}-extra-hint{{if index .Errors "extraCost"}} {{.Prefix}}-extra-error{{end}}"
+              {{if index .Errors "extraCost"}}aria-invalid="true"{{end}}>
+            <span aria-hidden="true">₽</span>
+          </div>
+          <p class="hint" id="{{.Prefix}}-extra-hint">Пусто — нужно уточнить. 0 — доплат нет.</p>
+          {{with index .Errors "extraCost"}}<p class="error" id="{{$.Prefix}}-extra-error" role="alert">{{.}}</p>{{end}}
+          <label for="{{.Prefix}}-extra-note">За что доплата</label>
+          <input id="{{.Prefix}}-extra-note" name="extra_note" maxlength="160" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
+            {{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
+          {{with index .Errors "extraNote"}}<p class="error" id="{{$.Prefix}}-note-error" role="alert">{{.}}</p>{{end}}
+{{end}}

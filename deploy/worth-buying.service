@@ -1,0 +1,17 @@
+[Unit]
+Description=Worth Buying laptop comparison
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=worth-buying
+StateDirectoryMode=0700
+UMask=0077
+Environment=DB_PATH=/var/lib/worth-buying/app.sqlite
+Environment=COOKIE_SECURE=true
+ExecStart=/usr/local/bin/worth-buying
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

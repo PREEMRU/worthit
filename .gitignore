@@ -1,0 +1,34 @@
+# Сборки и результаты тестов
+/web
+/bin/
+/dist/
+*.exe
+*.test
+/coverage.out
+
+# Локальные базы SQLite и служебные файлы
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+/.aws/
+/.agents/
+/.codex/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Временные файлы
+/tmp/
+*.log
+*.tmp
+*.swp
+*~

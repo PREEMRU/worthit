@@ -1,0 +1,360 @@
+package web
+
+import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"html/template"
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"worthbuying/internal/compare"
+	"worthbuying/internal/store"
+)
+
+//go:embed templates/compare.html static/style.css
+var assets embed.FS
+
+var pageTemplate = template.Must(template.New("compare.html").Funcs(template.FuncMap{
+	"rubles": compare.Rubles,
+	"status": compare.BudgetStatus,
+}).ParseFS(assets, "templates/compare.html"))
+
+const (
+	cookieName = "worth_buying"
+	moneyError = "Введите целую сумму от 1 до 10 000 000 ₽."
+)
+
+type app struct {
+	store        *store.Store
+	secureCookie bool
+}
+
+type offerFields struct {
+	Prefix, Title, Price, Condition, SourceURL, ExtraCost, ExtraNote string
+	Errors                                                           map[string]string
+}
+
+type form struct {
+	offerFields
+	Budget, CreateKey, EditPrice, Version string
+	EditID, DetailsID                     int64
+}
+
+type page struct {
+	store.Comparison
+	CSRF, NewKey, Message string
+	Form                  form
+}
+
+func (p page) AddFields() offerFields {
+	if p.Form.CreateKey != "" {
+		return p.Form.offerFields
+	}
+	return offerFields{Prefix: "add"}
+}
+
+func (p page) EditFields(offer compare.Offer) offerFields {
+	if p.Form.DetailsID == offer.ID {
+		return p.Form.offerFields
+	}
+	fields := offerFields{
+		Prefix: "edit-" + strconv.FormatInt(offer.ID, 10), Title: offer.Title,
+		Price: compare.Rubles(offer.Price), Condition: offer.Condition,
+		SourceURL: offer.SourceURL, ExtraNote: offer.ExtraNote,
+	}
+	if offer.ExtraCost != nil {
+		fields.ExtraCost = compare.Rubles(*offer.ExtraCost)
+	}
+	return fields
+}
+
+type action int
+
+const (
+	setBudget action = iota
+	addOffer
+	setPrice
+	editOffer
+	deleteOffer
+)
+
+func New(db *store.Store, secureCookie bool) http.Handler {
+	a := &app{store: db, secureCookie: secureCookie}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", a.index)
+	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
+	mux.HandleFunc("POST /budget", a.post(setBudget))
+	mux.HandleFunc("POST /offers", a.post(addOffer))
+	mux.HandleFunc("POST /offers/{id}/price", a.post(setPrice))
+	mux.HandleFunc("POST /offers/{id}/edit", a.post(editOffer))
+	mux.HandleFunc("POST /offers/{id}/delete", a.post(deleteOffer))
+	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+func randomKey(size int) string {
+	value := make([]byte, size)
+	rand.Read(value)
+	return base64.RawURLEncoding.EncodeToString(value)
+}
+
+func decodeKey(value string, size int) []byte {
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
+	if err != nil || len(decoded) != size {
+		return nil
+	}
+	return decoded
+}
+
+func sessionKey(r *http.Request) string {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil || decodeKey(cookie.Value, 32) == nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func ownerHash(key string) [32]byte {
+	return sha256.Sum256(decodeKey(key, 32))
+}
+
+func csrfToken(key string) string {
+	mac := hmac.New(sha256.New, decodeKey(key, 32))
+	mac.Write([]byte("worthbuying/form"))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (a *app) issueCookie(w http.ResponseWriter, r *http.Request, key string, now time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name: cookieName, Value: key, Path: "/",
+		HttpOnly: true, Secure: a.secureCookie || r.TLS != nil,
+		SameSite: http.SameSiteLaxMode, Expires: now.Add(store.SessionLifetime).UTC(),
+		MaxAge: int(store.SessionLifetime / time.Second),
+	})
+}
+
+func (a *app) index(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return
+	}
+	now := time.Now()
+	key := sessionKey(r)
+	var comparison store.Comparison
+	err := store.ErrSession
+	if key != "" {
+		comparison, err = a.store.Load(r.Context(), ownerHash(key), now)
+	}
+	if errors.Is(err, store.ErrSession) {
+		key = randomKey(32)
+		comparison, err = a.store.Create(r.Context(), ownerHash(key), now)
+		if err == nil {
+			a.issueCookie(w, r, key, now)
+		}
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	render(w, http.StatusOK, comparison, key, form{}, "")
+}
+
+func (a *app) post(operation action) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		if err := r.ParseForm(); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				http.Error(w, "Форма слишком большая.", http.StatusRequestEntityTooLarge)
+			} else {
+				http.Error(w, "Не удалось прочитать форму.", http.StatusBadRequest)
+			}
+			return
+		}
+		key := sessionKey(r)
+		if key == "" || !hmac.Equal([]byte(r.PostForm.Get("csrf")), []byte(csrfToken(key))) {
+			http.Error(w, "Обновите страницу и повторите действие.", http.StatusForbidden)
+			return
+		}
+
+		now := time.Now()
+		hash := ownerHash(key)
+		var input form
+		var amount, version int64
+		var offer compare.Offer
+		var id int64
+		value := r.PostForm.Get
+		input.Errors = make(map[string]string)
+		if operation == addOffer {
+			input.CreateKey = value("create_key")
+			if decodeKey(input.CreateKey, 16) == nil {
+				http.Error(w, "Обновите страницу и повторите действие.", http.StatusBadRequest)
+				return
+			}
+		}
+		if operation != addOffer {
+			input.Version = value("version")
+			var err error
+			version, err = strconv.ParseInt(input.Version, 10, 64)
+			if err != nil || version < 1 {
+				http.Error(w, "Обновите страницу и повторите действие.", http.StatusBadRequest)
+				return
+			}
+			if operation != setBudget {
+				id, err = strconv.ParseInt(r.PathValue("id"), 10, 64)
+				if err != nil || id < 1 {
+					http.NotFound(w, r)
+					return
+				}
+			}
+		}
+		switch operation {
+		case addOffer, editOffer:
+			input.Prefix = "add"
+			if operation == editOffer {
+				input.Prefix = "edit-" + strconv.FormatInt(id, 10)
+				input.DetailsID = id
+			}
+			input.Title, input.Price, input.Condition = value("title"), value("price"), value("condition")
+			input.SourceURL, input.ExtraCost, input.ExtraNote = value("source_url"), value("extra_cost"), value("extra_note")
+			offer = parseOffer(input.offerFields)
+			offer.ID, offer.Version = id, version
+		case setBudget, setPrice:
+			field := "budget"
+			if operation == setPrice {
+				field = "price"
+				input.EditID, input.EditPrice = id, value(field)
+			} else {
+				input.Budget = value(field)
+			}
+			var valid bool
+			amount, valid = compare.ParseRubles(value(field))
+			if !valid {
+				input.Errors[field] = moneyError
+			}
+		}
+
+		if len(input.Errors) > 0 {
+			a.rerender(w, r, key, now, id, http.StatusUnprocessableEntity, input, "")
+			return
+		}
+		var err error
+		switch operation {
+		case setBudget:
+			err = a.store.SetBudget(r.Context(), hash, now, amount, version)
+		case addOffer:
+			err = a.store.AddOffer(r.Context(), hash, now, offer, input.CreateKey)
+		case setPrice:
+			err = a.store.SetPrice(r.Context(), hash, now, id, amount, version)
+		case editOffer:
+			err = a.store.EditOffer(r.Context(), hash, now, offer)
+		case deleteOffer:
+			err = a.store.DeleteOffer(r.Context(), hash, now, id, version)
+		}
+		switch {
+		case err == nil:
+			a.issueCookie(w, r, key, now)
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+		case errors.Is(err, store.ErrStale):
+			message := "Сумма уже изменилась в другой вкладке. Проверьте сохранённое значение и повторите правку."
+			if operation == editOffer || operation == deleteOffer {
+				message = "Вариант уже изменился в другой вкладке. Проверьте сохранённые данные и повторите действие."
+			}
+			a.rerender(w, r, key, now, id, http.StatusConflict, form{},
+				message)
+		default:
+			handlePostError(w, r, err)
+		}
+	}
+}
+
+func parseOffer(input offerFields) compare.Offer {
+	fieldErrors := input.Errors
+	title, titleOK := compare.ParseTitle(input.Title)
+	if !titleOK {
+		fieldErrors["title"] = "Введите название модели длиной от 1 до 160 символов."
+	}
+	price, priceOK := compare.ParseRubles(input.Price)
+	if !priceOK {
+		fieldErrors["offerPrice"] = moneyError
+	}
+	if input.Condition != "new" && input.Condition != "used" {
+		fieldErrors["condition"] = "Выберите состояние ноутбука."
+	}
+	sourceURL, urlOK := compare.ParseSourceURL(input.SourceURL)
+	if !urlOK {
+		fieldErrors["sourceURL"] = "Введите полную ссылку, начинающуюся с http:// или https://."
+	}
+	extraCost, costOK := compare.ParseExtraCost(input.ExtraCost)
+	if !costOK {
+		fieldErrors["extraCost"] = "Введите целую сумму от 0 до 10 000 000 ₽ или оставьте поле пустым."
+	}
+	extraNote, noteOK := compare.ParseExtraNote(input.ExtraNote)
+	if !noteOK {
+		fieldErrors["extraNote"] = "Введите пояснение длиной до 160 символов."
+	}
+	return compare.Offer{Title: title, Price: price, Condition: input.Condition,
+		SourceURL: sourceURL, ExtraCost: extraCost, ExtraNote: extraNote}
+}
+
+func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now time.Time, id int64, status int, input form, message string) {
+	comparison, err := a.store.Load(r.Context(), ownerHash(key), now)
+	if err != nil {
+		handlePostError(w, r, err)
+		return
+	}
+	if id != 0 {
+		found := false
+		for _, offer := range comparison.Offers {
+			if offer.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	render(w, status, comparison, key, input, message)
+}
+
+func handlePostError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, store.ErrOffer):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrSession):
+		http.Error(w, "Срок доступа истёк. Откройте главную страницу.", http.StatusForbidden)
+	default:
+		fail(w, err)
+	}
+}
+
+func fail(w http.ResponseWriter, err error) {
+	log.Print(err)
+	http.Error(w, "Не удалось обработать запрос. Попробуйте ещё раз.", http.StatusInternalServerError)
+}
+
+func render(w http.ResponseWriter, status int, comparison store.Comparison, key string, input form, message string) {
+	addKey := input.CreateKey
+	if addKey == "" {
+		addKey = randomKey(16)
+	}
+	var output bytes.Buffer
+	data := page{Comparison: comparison, CSRF: csrfToken(key), NewKey: addKey, Form: input, Message: message}
+	if err := pageTemplate.Execute(&output, data); err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(output.Bytes())
+}
