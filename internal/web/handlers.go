@@ -29,6 +29,9 @@ var pageTemplate = template.Must(template.New("compare.html").Funcs(template.Fun
 const (
 	cookieName = "worth_buying"
 	moneyError = "Введите целую сумму от 1 до 10 000 000 ₽."
+
+	// URL encoding can triple every byte of the link, model and note.
+	maxFormBytes = 16 * 1024
 )
 
 type app struct {
@@ -39,6 +42,15 @@ type app struct {
 type offerFields struct {
 	Prefix, Title, Price, Condition, SourceURL, ExtraCost, ExtraNote string
 	Errors                                                           map[string]string
+}
+
+func (f offerFields) FirstError() string {
+	for _, field := range []string{"title", "offerPrice", "condition", "sourceURL", "extraCost", "extraNote"} {
+		if f.Errors[field] != "" {
+			return field
+		}
+	}
+	return ""
 }
 
 type form struct {
@@ -169,7 +181,7 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 func (a *app) post(operation action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 		if err := r.ParseForm(); err != nil {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
@@ -251,7 +263,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 		case setBudget:
 			err = a.store.SetBudget(r.Context(), hash, now, amount, version)
 		case addOffer:
-			err = a.store.AddOffer(r.Context(), hash, now, offer, input.CreateKey)
+			id, err = a.store.AddOffer(r.Context(), hash, now, offer, input.CreateKey)
 		case setPrice:
 			err = a.store.SetPrice(r.Context(), hash, now, id, amount, version)
 		case editOffer:
@@ -262,7 +274,14 @@ func (a *app) post(operation action) http.HandlerFunc {
 		switch {
 		case err == nil:
 			a.issueCookie(w, r, key, now)
-			http.Redirect(w, r, "/", http.StatusSeeOther)
+			destination := "/"
+			switch operation {
+			case addOffer, setPrice, editOffer:
+				destination = "/#offer-" + strconv.FormatInt(id, 10)
+			case deleteOffer:
+				destination = "/#offers-heading"
+			}
+			http.Redirect(w, r, destination, http.StatusSeeOther)
 		case errors.Is(err, store.ErrStale):
 			message := "Сумма уже изменилась в другой вкладке. Проверьте сохранённое значение и повторите правку."
 			if operation == editOffer || operation == deleteOffer {

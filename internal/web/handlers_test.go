@@ -36,18 +36,19 @@ func TestComparisonFlow(t *testing.T) {
 	newOffer.Set("title", "Lenovo IdeaPad")
 	newOffer.Set("condition", "new")
 	newOffer.Set("price", "30000")
-	request(t, first, "POST", server.URL+"/offers", newOffer, http.StatusSeeOther)
-	request(t, first, "POST", server.URL+"/offers", newOffer, http.StatusSeeOther)
+	request(t, first, "POST", server.URL+"/offers", newOffer, http.StatusSeeOther, "/#offer-1")
+	request(t, first, "POST", server.URL+"/offers", newOffer, http.StatusSeeOther, "/#offer-1")
 
 	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
 	usedOffer := formFrom(t, page, "/offers")
 	usedOffer.Set("title", "HP Victus 15")
 	usedOffer.Set("condition", "used")
 	usedOffer.Set("price", "36\u202f000")
-	request(t, first, "POST", server.URL+"/offers", usedOffer, http.StatusSeeOther)
+	// The repeated insert consumes an SQLite sequence value without creating a row.
+	request(t, first, "POST", server.URL+"/offers", usedOffer, http.StatusSeeOther, "/#offer-3")
 
 	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
-	contains(t, page, "Lenovo IdeaPad", "HP Victus 15", "Ровно в бюджете", "Выше бюджета на 6 000 ₽")
+	contains(t, page, "Lenovo IdeaPad", "HP Victus 15", "Ровно в бюджете", "Выше бюджета на 6 000 ₽", `id="offer-3"`)
 	offerCount(t, page, 2)
 	pricePath := offerPath(t, page, "HP Victus 15")
 	edit := formFrom(t, page, pricePath)
@@ -55,7 +56,7 @@ func TestComparisonFlow(t *testing.T) {
 	followRedirect := *first
 	followRedirect.CheckRedirect = nil
 	page = request(t, &followRedirect, "POST", server.URL+pricePath, edit, http.StatusOK)
-	request(t, first, "POST", server.URL+pricePath, edit, http.StatusSeeOther)
+	request(t, first, "POST", server.URL+pricePath, edit, http.StatusSeeOther, "/#offer-3")
 	contains(t, page, "Ниже бюджета на 1 000 ₽")
 	offerCount(t, page, 2)
 
@@ -163,12 +164,39 @@ func TestSessionCookieAndFormProtection(t *testing.T) {
 	offer.Set("price", "1.5")
 	offer.Set("condition", "used")
 	page = request(t, browser, "POST", server.URL+"/offers", offer, http.StatusUnprocessableEntity)
-	contains(t, page, moneyError, `value="used" required checked`)
+	contains(t, page, moneyError, `value="used" required checked`,
+		`autofocus aria-invalid="true" aria-describedby="add-price-error"`)
 	returned := formFrom(t, page, "/offers")
 	if returned.Get("title") != offer.Get("title") || returned.Get("price") != "1.5" ||
 		returned.Get("create_key") != offer.Get("create_key") {
 		t.Fatal("the validation response did not preserve the add form")
 	}
+}
+
+func TestOfferFormSize(t *testing.T) {
+	server, _ := openServer(t, filepath.Join(t.TempDir(), "comparison.sqlite"), false)
+	browser := server.browser(t)
+	page := request(t, browser, "GET", server.URL, nil, http.StatusOK)
+	offer := formFrom(t, page, "/offers")
+	offer.Set("title", strings.Repeat("💻", 160))
+	offer.Set("extra_note", strings.Repeat("🔋", 160))
+	offer.Set("source_url", "https://example.test/"+strings.Repeat("💻", 506))
+	offer.Set("price", "29000")
+	offer.Set("condition", "used")
+	if len(offer.Encode()) <= 8192 {
+		t.Fatal("test form does not exceed the previous request limit")
+	}
+	request(t, browser, "POST", server.URL+"/offers", offer, http.StatusSeeOther, "/#offer-1")
+
+	page = request(t, browser, "GET", server.URL, nil, http.StatusOK)
+	saved := formFrom(t, page, "/offers/1/edit")
+	for _, field := range []string{"title", "extra_note", "source_url"} {
+		if saved.Get(field) != offer.Get(field) {
+			t.Errorf("%s was not saved in full", field)
+		}
+	}
+	offer.Set("title", strings.Repeat("💻", 2000))
+	request(t, browser, "POST", server.URL+"/offers", offer, http.StatusRequestEntityTooLarge)
 }
 
 func TestPurchaseDecision(t *testing.T) {
@@ -186,7 +214,7 @@ func TestPurchaseDecision(t *testing.T) {
 	add.Set("condition", "used")
 	add.Set("price", "29 000")
 	add.Set("source_url", "https://example.test/offer?a=1&b=2")
-	request(t, browser, "POST", site.URL+"/offers", add, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+"/offers", add, http.StatusSeeOther, "/#offer-1")
 	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
 	contains(t, page, "Доплаты нужно уточнить", "Ниже бюджета на 1 000 ₽ по цене объявления",
 		`href="https://example.test/offer?a=1&amp;b=2"`)
@@ -210,8 +238,8 @@ func TestPurchaseDecision(t *testing.T) {
 	}
 	edit.Set("source_url", "https://example.test/updated")
 	edit.Set("title", "HP Victus 15 обновлённый")
-	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther)
-	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
 	request(t, browser, "POST", site.URL+deletePath, oldDelete, http.StatusConflict)
 
 	stop()
@@ -231,7 +259,7 @@ func TestPurchaseDecision(t *testing.T) {
 	edit = formFrom(t, page, editPath)
 	edit.Set("condition", "used")
 	edit.Set("extra_cost", "30 000")
-	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
 	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
 	contains(t, page, "Доплаты исчерпывают бюджет.")
 	if strings.Contains(page, "Максимум для торга") {
@@ -243,7 +271,7 @@ func TestPurchaseDecision(t *testing.T) {
 	edit.Set("extra_cost", "0")
 	edit.Set("source_url", "")
 	edit.Set("extra_note", "")
-	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
 	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
 	contains(t, page, "Доплат нет", "Итого 29 000 ₽", "Максимум для торга — 30 000 ₽")
 	if strings.Contains(page, "Открыть объявление") {
@@ -251,14 +279,14 @@ func TestPurchaseDecision(t *testing.T) {
 	}
 
 	remove := formFrom(t, page, deletePath)
-	request(t, browser, "POST", site.URL+deletePath, remove, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+deletePath, remove, http.StatusSeeOther, "/#offers-heading")
 	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
 	offerCount(t, page, 0)
 	add = formFrom(t, page, "/offers")
 	add.Set("title", "Lenovo IdeaPad")
 	add.Set("condition", "new")
 	add.Set("price", "30000")
-	request(t, browser, "POST", site.URL+"/offers", add, http.StatusSeeOther)
+	request(t, browser, "POST", site.URL+"/offers", add, http.StatusSeeOther, "/#offer-2")
 	request(t, browser, "POST", site.URL+deletePath, remove, http.StatusNotFound)
 	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
 	offerCount(t, page, 1)
@@ -318,7 +346,7 @@ func (s testSite) browser(t *testing.T) *http.Client {
 	}}
 }
 
-func request(t *testing.T, browser *http.Client, method, address string, values url.Values, status int) string {
+func request(t *testing.T, browser *http.Client, method, address string, values url.Values, status int, redirectTo ...string) string {
 	t.Helper()
 	req, err := http.NewRequest(method, address, strings.NewReader(values.Encode()))
 	if err != nil {
@@ -339,8 +367,14 @@ func request(t *testing.T, browser *http.Client, method, address string, values 
 	if response.StatusCode != status {
 		t.Fatalf("%s %s: got status %d, want %d", method, address, response.StatusCode, status)
 	}
-	if status == http.StatusSeeOther && response.Header.Get("Location") != "/" {
-		t.Fatalf("redirect location = %q, want /", response.Header.Get("Location"))
+	if status == http.StatusSeeOther {
+		want := "/"
+		if len(redirectTo) > 0 {
+			want = redirectTo[0]
+		}
+		if got := response.Header.Get("Location"); got != want {
+			t.Fatalf("redirect location = %q, want %q", got, want)
+		}
 	}
 	return string(body)
 }
@@ -365,7 +399,7 @@ var pricePathPattern = regexp.MustCompile(`/offers/[0-9]+/price`)
 
 func offerPath(t *testing.T, page, title string) string {
 	t.Helper()
-	for _, card := range strings.Split(page, `<li class="offer">`)[1:] {
+	for _, card := range strings.Split(page, `<li class="offer" id="offer-`)[1:] {
 		if strings.Contains(card, "<h3>"+title+"</h3>") {
 			if path := pricePathPattern.FindString(card); path != "" {
 				return path
@@ -387,7 +421,7 @@ func contains(t *testing.T, body string, texts ...string) {
 
 func offerCount(t *testing.T, page string, want int) {
 	t.Helper()
-	if got := strings.Count(page, `<li class="offer">`); got != want {
+	if got := strings.Count(page, `<li class="offer" id="offer-`); got != want {
 		t.Fatalf("got %d offers, want %d", got, want)
 	}
 }

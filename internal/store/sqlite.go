@@ -217,16 +217,25 @@ func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, bud
 	})
 }
 
-func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, offer compare.Offer, key string) error {
-	return s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, offer compare.Offer, key string) (int64, error) {
+	var id int64
+	err := s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO offers(comparison_id, title, price_kop, condition, create_key, source_url, extra_cost_kop, extra_note)
 			VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''))
 			ON CONFLICT(comparison_id, create_key) DO NOTHING`,
 			comparison.ID, offer.Title, offer.Price, offer.Condition, key,
 			offer.SourceURL, offer.ExtraCost, offer.ExtraNote)
-		return err
+		if err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT id FROM offers WHERE comparison_id = ? AND create_key = ?`,
+			comparison.ID, key).Scan(&id)
 	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, offer compare.Offer) error {

@@ -31,6 +31,8 @@ h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
 .offers { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
 .offer-heading, .inline, .choices { display: flex; align-items: center; gap: 9px; }
 .offer-heading { justify-content: space-between; }
+.offer, #offers-heading { scroll-margin-top: 15px; }
+.offer:target { border-color: var(--green); }
 .offer form { margin-top: 12px; max-width: 340px; }
 .condition { flex-shrink: 0; border-radius: 24px; padding: 2px 9px; background: #f3e8d8; font-size: .85rem; }
 .condition.new { background: #e6eee2; }

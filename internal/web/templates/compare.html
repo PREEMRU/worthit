@@ -22,7 +22,7 @@
           <div class="money">
             <input id="budget" name="budget" inputmode="numeric" placeholder="30 000" required
               value="{{if index .Form.Errors "budget"}}{{.Form.Budget}}{{else if .Budget}}{{rubles .Budget}}{{end}}"
-              {{if index .Form.Errors "budget"}}aria-invalid="true" aria-describedby="budget-error"{{end}}>
+              {{if index .Form.Errors "budget"}}autofocus aria-invalid="true" aria-describedby="budget-error"{{end}}>
             <span aria-hidden="true">₽</span>
           </div>
           <button type="submit">Сохранить</button>
@@ -46,7 +46,7 @@
           {{if not .Budget}}<p class="muted">Укажите бюджет, чтобы увидеть разницу для каждого варианта.</p>{{end}}
           <ul class="offers">
             {{range .Offers}}
-              <li class="offer">
+              <li class="offer" id="offer-{{.ID}}">
                 <div class="offer-heading">
                   <h3>{{.Title}}</h3>
                   <span class="condition {{.Condition}}">{{if eq .Condition "new"}}Новый{{else}}Б/у{{end}}</span>
@@ -78,7 +78,7 @@
                     <div class="money">
                       <input id="price-{{.ID}}" name="price" inputmode="numeric" required
                         value="{{if eq $.Form.EditID .ID}}{{$.Form.EditPrice}}{{else}}{{rubles .Price}}{{end}}"
-                        {{if eq $.Form.EditID .ID}}aria-invalid="true" aria-describedby="price-error-{{.ID}}"{{end}}>
+                        {{if eq $.Form.EditID .ID}}autofocus aria-invalid="true" aria-describedby="price-error-{{.ID}}"{{end}}>
                       <span aria-hidden="true">₽</span>
                     </div>
                     <button class="secondary" type="submit">Сохранить</button>
@@ -112,40 +112,41 @@
 </html>
 
 {{define "offer-fields"}}
+          {{$firstError := .FirstError}}
           <label for="{{.Prefix}}-model">Модель</label>
           <input id="{{.Prefix}}-model" name="title" value="{{.Title}}" placeholder="Например, HP Victus 15" required
-            {{if index .Errors "title"}}aria-invalid="true" aria-describedby="{{.Prefix}}-model-error"{{end}}>
+            {{if eq $firstError "title"}}autofocus {{end}}{{if index .Errors "title"}}aria-invalid="true" aria-describedby="{{.Prefix}}-model-error"{{end}}>
           {{with index .Errors "title"}}<p class="error" id="{{$.Prefix}}-model-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-price">Цена</label>
           <div class="money">
             <input id="{{.Prefix}}-price" name="price" inputmode="numeric" value="{{.Price}}" placeholder="36 000" required
-              {{if index .Errors "offerPrice"}}aria-invalid="true" aria-describedby="{{.Prefix}}-price-error"{{end}}>
+              {{if eq $firstError "offerPrice"}}autofocus {{end}}{{if index .Errors "offerPrice"}}aria-invalid="true" aria-describedby="{{.Prefix}}-price-error"{{end}}>
             <span aria-hidden="true">₽</span>
           </div>
           {{with index .Errors "offerPrice"}}<p class="error" id="{{$.Prefix}}-price-error" role="alert">{{.}}</p>{{end}}
           <fieldset {{if index .Errors "condition"}}aria-describedby="{{.Prefix}}-condition-error"{{end}}>
             <legend>Состояние</legend>
             <div class="choices">
-              <label><input type="radio" name="condition" value="new" required {{if eq .Condition "new"}}checked{{end}}> Новый</label>
+              <label><input type="radio" name="condition" value="new" required {{if eq .Condition "new"}}checked{{end}}{{if eq $firstError "condition"}} autofocus{{end}}> Новый</label>
               <label><input type="radio" name="condition" value="used" required {{if eq .Condition "used"}}checked{{end}}> Б/у</label>
             </div>
           </fieldset>
           {{with index .Errors "condition"}}<p class="error" id="{{$.Prefix}}-condition-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-source-url">Ссылка на объявление</label>
           <input id="{{.Prefix}}-source-url" name="source_url" type="url" maxlength="2048" placeholder="https://…" value="{{.SourceURL}}"
-            {{if index .Errors "sourceURL"}}aria-invalid="true" aria-describedby="{{.Prefix}}-source-error"{{end}}>
+            {{if eq $firstError "sourceURL"}}autofocus {{end}}{{if index .Errors "sourceURL"}}aria-invalid="true" aria-describedby="{{.Prefix}}-source-error"{{end}}>
           {{with index .Errors "sourceURL"}}<p class="error" id="{{$.Prefix}}-source-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-extra-cost">Обязательные доплаты</label>
           <div class="money">
             <input id="{{.Prefix}}-extra-cost" name="extra_cost" inputmode="numeric" value="{{.ExtraCost}}"
-              aria-describedby="{{.Prefix}}-extra-hint{{if index .Errors "extraCost"}} {{.Prefix}}-extra-error{{end}}"
+              {{if eq $firstError "extraCost"}}autofocus{{end}} aria-describedby="{{.Prefix}}-extra-hint{{if index .Errors "extraCost"}} {{.Prefix}}-extra-error{{end}}"
               {{if index .Errors "extraCost"}}aria-invalid="true"{{end}}>
             <span aria-hidden="true">₽</span>
           </div>
           <p class="hint" id="{{.Prefix}}-extra-hint">Пусто — нужно уточнить. 0 — доплат нет.</p>
           {{with index .Errors "extraCost"}}<p class="error" id="{{$.Prefix}}-extra-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-extra-note">За что доплата</label>
-          <input id="{{.Prefix}}-extra-note" name="extra_note" maxlength="160" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
-            {{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
+          <input id="{{.Prefix}}-extra-note" name="extra_note" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
+            {{if eq $firstError "extraNote"}}autofocus {{end}}{{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
           {{with index .Errors "extraNote"}}<p class="error" id="{{$.Prefix}}-note-error" role="alert">{{.}}</p>{{end}}
 {{end}}
