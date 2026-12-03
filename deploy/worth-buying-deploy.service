@@ -1,0 +1,10 @@
+[Unit]
+Description=Install a tested Worth Buying release from GitHub
+Wants=network-online.target
+After=network-online.target worth-buying.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/worth-buying-deploy
+ExecStart=/usr/local/sbin/worth-buying-deploy
+TimeoutStartSec=5min

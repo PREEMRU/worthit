@@ -2,6 +2,31 @@
 
 Одна Linux-VM запускает бинарник через systemd. Go слушает только `127.0.0.1:8080`. Caddy принимает запросы на публичном имени и обслуживает HTTPS. База хранится в `/var/lib/worth-buying/app.sqlite`; systemd создаёт каталог для сервиса, и данные сохраняются после остановки и перезапуска.
 
+## Автоматические обновления после пуша в main
+
+GitHub Actions запускает тесты и `go vet`. После успешных проверок пуша в `main` он публикует релиз `deploy-<SHA>` с бинарниками для Linux amd64 и arm64. Таймер на VM раз в минуту проверяет текущий коммит `main` и забирает его релиз, как только сборка готова. Для публичного репозитория VM нужны только исходящие HTTPS-запросы к GitHub.
+
+Один раз на VM, где уже установлено приложение и создана база, выполните из корня актуального клона:
+
+```sh
+sudo apt-get install -y git curl sqlite3
+sudo install -m 0755 deploy/worth-buying-deploy.sh /usr/local/sbin/worth-buying-deploy
+sudo install -m 0644 deploy/worth-buying-deploy.service deploy/worth-buying-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now worth-buying.service worth-buying-deploy.timer
+sudo systemctl start worth-buying-deploy.service
+```
+
+Для проверки используется `https://happy-lynx-5980.a.tuna.free/`. Если публичный адрес поменяется, задайте `WORTH_BUYING_PUBLIC_URL` в `/etc/default/worth-buying-deploy`. Прокси и агент туннеля должны быть запущены на VM.
+
+Выкладка сверяет SHA-256, сохраняет снимок SQLite перед обновлением и перезапускает `worth-buying.service`. Если локальная проверка не проходит, скрипт восстанавливает предыдущий бинарник и прекращает попытки установить тот же коммит. База остаётся на месте, снимок доступен в `/var/lib/worth-buying-deploy/before-update.sqlite`. Если локальная проверка прошла, но HTTPS недоступен, журнал укажет на сбой публичной проверки.
+
+```sh
+systemctl list-timers worth-buying-deploy.timer
+sudo journalctl -u worth-buying-deploy.service -n 50 --no-pager
+sudo cat /var/lib/worth-buying-deploy/installed
+```
+
 ## Собрать и передать файлы
 
 На машине с исходниками проверьте архитектуру VM через `uname -m`. Для `x86_64` подходит `GOARCH=amd64`, для `aarch64` — `GOARCH=arm64`.

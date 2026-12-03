@@ -1,0 +1,9 @@
+[Unit]
+Description=Check GitHub for a new Worth Buying release
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target
