@@ -1,0 +1,66 @@
+{{define "pair-options"}}
+  <section class="pair-option" id="personal-minimum" aria-labelledby="minimum-heading">
+    <h2 id="minimum-heading">Личный минимум</h2>
+    {{with .Minimum.Label}}<p class="hint">{{.}}</p>{{end}}
+    <form method="post" action="{{.CurrentURL}}">
+      <input type="hidden" name="csrf" value="{{.Minimum.CSRF}}">
+      <div class="pair-option-fields">
+        <div>
+          <label for="minimum-metric">Обязательная характеристика</label>
+          <select id="minimum-metric" name="minimum_metric">
+            <option value="">Выберите характеристику</option>
+            {{range .Minimum.Metrics}}
+              <option value="{{.Key}}"{{if eq $.Minimum.Field .Key}} selected{{end}}>{{.Label}} ({{.Unit}}) · {{if eq .Key "weight"}}максимум{{else}}минимум{{end}}</option>
+            {{end}}
+          </select>
+        </div>
+        <div>
+          <label for="minimum-value">Порог</label>
+          <input id="minimum-value" name="minimum_value" inputmode="decimal" value="{{.Minimum.Input}}"{{if .Minimum.Error}} aria-describedby="minimum-error"{{end}}>
+        </div>
+      </div>
+      {{with .Minimum.Error}}<p class="error" id="minimum-error" role="alert">{{.}}</p>{{end}}
+      <div class="pair-option-actions">
+        <button type="submit">Сохранить минимум</button>
+        {{if .Minimum.Label}}<button type="submit" class="secondary" name="reset_minimum" value="1">Сбросить</button>{{end}}
+      </div>
+    </form>
+  </section>
+  {{if or .TrialA.Name .TrialB.Name}}
+    <section class="pair-option" id="bargain" aria-labelledby="bargain-heading">
+      <h2 id="bargain-heading">Пробная цена для торга</h2>
+      <form method="get" action="{{.CategoryPath}}/compare#bargain">
+        <input type="hidden" name="a" value="{{.A.ID}}">
+        <input type="hidden" name="b" value="{{.B.ID}}">
+        {{if .DifferencesOnly}}<input type="hidden" name="mode" value="diff">{{end}}
+        <div class="pair-option-fields">
+          {{template "trial-input" .TrialA}}
+          {{template "trial-input" .TrialB}}
+        </div>
+        <div class="pair-option-actions"><button type="submit">Оценить согласие</button></div>
+      </form>
+      <p class="hint">Ориентир для первого предложения по историческим данным eBay разных категорий. Точность для Авито и конкретного продавца неизвестна. <a href="https://faculty.haas.berkeley.edu/stadelis/qjaa003.pdf#page=38">Источник и график</a></p>
+    </section>
+  {{end}}
+{{end}}
+
+{{define "minimum-status"}}
+  {{if .Status}}<span class="minimum-status {{.Class}}">{{.Status}}{{with .Value}} · {{.}}{{end}}</span>{{end}}
+{{end}}
+
+{{define "trial-input"}}
+  {{if .Name}}
+    <div>
+      <label for="{{.Name}}">{{.Title}} · цена продавцу, ₽</label>
+      <input id="{{.Name}}" name="{{.Name}}" inputmode="numeric" value="{{.Input}}"{{if .Error}} aria-invalid="true" aria-describedby="{{.Name}}-error"{{end}}>
+      {{with .Error}}<p class="error" id="{{$.Name}}-error" role="alert">{{.}}</p>{{end}}
+      {{if .Total}}
+        {{with .Chance}}<p class="trial-result"><strong>Ориентировочная вероятность согласия · {{.}}</strong></p>{{end}}
+        {{with .Note}}<p class="hint">{{.}}</p>{{end}}
+        {{if .Extrapolated}}<p class="hint">Вне диапазона графика. Модель продолжает наблюдавшийся рост.</p>{{end}}
+        <p class="hint">Скидка {{.Discount}} · итог с доплатами {{.Total}}</p>
+        {{with .BudgetStatus}}<p class="hint">{{.}}</p>{{end}}
+      {{end}}
+    </div>
+  {{end}}
+{{end}}

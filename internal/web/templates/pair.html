@@ -18,16 +18,19 @@
       <a href="{{.PairURL}}"{{if not .DifferencesOnly}} aria-current="page"{{end}}>Все поля</a>
       <a href="{{.PairURL}}&amp;mode=diff"{{if .DifferencesOnly}} aria-current="page"{{end}}>Только различия</a>
     </nav>
-    <table class="pair-table" aria-label="Сравнение двух вариантов">
+    {{template "pair-options" .}}
+    <table class="pair-table" id="pair-results" aria-label="Сравнение двух вариантов">
       <thead>
         <tr>
           <th scope="col">
             <span class="pair-letter">А</span> {{.A.Title}}
             <span class="pair-condition">{{if eq .A.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+            {{template "minimum-status" .Minimum.A}}
           </th>
           <th scope="col">
             <span class="pair-letter">Б</span> {{.B.Title}}
             <span class="pair-condition">{{if eq .B.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+            {{template "minimum-status" .Minimum.B}}
           </th>
         </tr>
       </thead>

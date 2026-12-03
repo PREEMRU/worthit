@@ -38,6 +38,7 @@ type Comparison struct {
 	Budget  int64 // Zero indicates that no budget has been set.
 	Version int64
 	Offers  []compare.Offer
+	Minimum *compare.Requirement
 }
 
 func Open(ctx context.Context, path string) (*Store, error) {
@@ -134,15 +135,20 @@ func (s *Store) Create(ctx context.Context, hash [32]byte, now time.Time) error 
 func lookup(ctx context.Context, tx *sql.Tx, hash [32]byte, now time.Time, category compare.Category) (int64, Comparison, error) {
 	var ownerID int64
 	var comparison Comparison
+	var metric string
+	var minimum sql.NullInt64
 	err := tx.QueryRowContext(ctx, `
 		SELECT owners.id, coalesce(comparisons.id, 0), coalesce(comparisons.budget_kop, 0),
-		       coalesce(comparisons.version, 1)
+		       coalesce(comparisons.version, 1), coalesce(comparisons.minimum_metric, ''), comparisons.minimum_value
 		FROM owners
 		LEFT JOIN comparisons ON comparisons.owner_id = owners.id AND comparisons.category = ?
 		WHERE owners.owner_hash = ? AND owners.expires_at > ?`, category, hash[:], now.Unix()).
-		Scan(&ownerID, &comparison.ID, &comparison.Budget, &comparison.Version)
+		Scan(&ownerID, &comparison.ID, &comparison.Budget, &comparison.Version, &metric, &minimum)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, Comparison{}, ErrSession
+	}
+	if minimum.Valid {
+		comparison.Minimum = &compare.Requirement{Metric: metric, Value: minimum.Int64}
 	}
 	return ownerID, comparison, err
 }
@@ -206,6 +212,18 @@ func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, cat
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE comparisons SET budget_kop = ?, version = version + 1 WHERE id = ?`,
 			budget, comparison.ID)
+		return err
+	})
+}
+
+func (s *Store) SetMinimum(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, minimum *compare.Requirement) error {
+	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
+		var metric, value any
+		if minimum != nil {
+			metric, value = minimum.Metric, minimum.Value
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE comparisons SET minimum_metric = ?, minimum_value = ? WHERE id = ?`,
+			metric, value, comparison.ID)
 		return err
 	})
 }

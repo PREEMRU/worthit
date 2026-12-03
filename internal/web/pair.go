@@ -19,6 +19,8 @@ type pairPage struct {
 	A, B            compare.Offer
 	Deal, Specs     []compare.PairRow
 	DifferencesOnly bool
+	Minimum         minimumForm
+	TrialA, TrialB  trialForm
 }
 
 func (p pairPage) CategoryPath() string {
@@ -30,7 +32,20 @@ func (p pairPage) pairQuery() string {
 }
 
 func (p pairPage) PairURL() string {
-	return p.CategoryPath() + "/compare?" + p.pairQuery()
+	address := p.CategoryPath() + "/compare?" + p.pairQuery()
+	for _, trial := range []trialForm{p.TrialA, p.TrialB} {
+		if trial.Input != "" {
+			address += "&" + trial.Name + "=" + url.QueryEscape(trial.Input)
+		}
+	}
+	return address
+}
+
+func (p pairPage) CurrentURL() string {
+	if p.DifferencesOnly {
+		return p.PairURL() + "&mode=diff"
+	}
+	return p.PairURL()
 }
 
 func (p pairPage) ChooseURL() string {
@@ -59,7 +74,8 @@ func (a *app) comparePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Неизвестный режим сравнения.", http.StatusBadRequest)
 		return
 	}
-	comparison, err := a.store.Load(r.Context(), ownerHash(key), time.Now(), category)
+	now := time.Now()
+	comparison, err := a.store.Load(r.Context(), ownerHash(key), now, category)
 	if errors.Is(err, store.ErrSession) {
 		http.NotFound(w, r)
 		return
@@ -101,12 +117,18 @@ func (a *app) comparePair(w http.ResponseWriter, r *http.Request) {
 
 	pair := pairPage{Category: category, Budget: comparison.Budget, A: offerA, B: offerB, DifferencesOnly: mode == "diff"}
 	if fromPicker {
-		destination := pair.PairURL()
-		if pair.DifferencesOnly {
-			destination += "&mode=diff"
-		}
-		http.Redirect(w, r, destination, http.StatusSeeOther)
+		http.Redirect(w, r, pair.CurrentURL(), http.StatusSeeOther)
 		return
+	}
+	pair.Minimum = newMinimumForm(category, key, comparison.Minimum, offerA, offerB)
+	pair.TrialA = newTrialForm("trial_a", query.Get("trial_a"), offerA, pair.Budget)
+	pair.TrialB = newTrialForm("trial_b", query.Get("trial_b"), offerB, pair.Budget)
+	status := http.StatusOK
+	if r.Method == http.MethodPost {
+		status = a.savePairMinimum(w, r, key, now, &pair)
+		if status != http.StatusUnprocessableEntity {
+			return
+		}
 	}
 	pair.Deal = compare.DealRows(pair.Budget, pair.A, pair.B)
 	pair.Specs = compare.SpecificationRows(pair.Category, pair.A, pair.B, pair.DifferencesOnly)
@@ -116,6 +138,7 @@ func (a *app) comparePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	w.Write(output.Bytes())
 }
 

@@ -99,6 +99,15 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
 .pair-intro h1 { margin: 10px 0; font-size: clamp(1.9rem, 6vw, 3.2rem); }
 .pair-intro p { color: var(--ink-muted); }
 .pair-modes { margin-bottom: 12px; }
+.pair-option { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.pair-option h2 { margin-bottom: 8px; }
+.pair-option-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.pair-option-fields label { margin-bottom: 4px; }
+.pair-option-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.minimum-status { display: block; padding: 4px 6px; margin-top: 5px; border-radius: 4px; background: #dceddf; font-size: .9rem; }
+.minimum-status.unknown { background: #faedce; color: #704300; }
+.minimum-status.rejected { border: 2px solid #982c22; background: #fce6e3; color: #81261e; }
+.trial-result { margin-top: 6px; }
 .pair-table { width: 100%; table-layout: fixed; border-spacing: 0; background: var(--surface); }
 .pair-table thead { position: sticky; top: 0; z-index: 1; background: #e6eee2; }
 .pair-table th, .pair-table td { padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }

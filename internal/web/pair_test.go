@@ -36,7 +36,8 @@ func TestLaptopPairFromLegacyList(t *testing.T) {
 		`href="/c/laptop/compare?a=1&amp;b=2&amp;mode=diff"`, `href="https://example.test/offer"`)
 	diff := request(t, browser, "GET", site.URL+pair+"&mode=diff", nil, http.StatusOK)
 	contains(t, diff, "Различаются", "Уточнить", "31 500 ₽", "Масса ноутбука")
-	if strings.Contains(diff, "Объём накопителей") || strings.Contains(diff, "Диагональ") {
+	_, table, _ := strings.Cut(diff, `<table class="pair-table"`)
+	if strings.Contains(table, "Объём накопителей") || strings.Contains(table, "Диагональ") {
 		t.Fatal("differences include an equal or entirely unknown specification")
 	}
 
