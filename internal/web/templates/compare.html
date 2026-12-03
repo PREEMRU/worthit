@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Стоит брать? — сравнение {{if $phone}}смартфонов{{else}}ноутбуков{{end}}</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/seller-question.js" defer></script>
 </head>
 <body>
   <main>
@@ -93,6 +94,7 @@
                   {{end}}
                 {{end}}
                 {{template "spec-summary" .}}
+                {{template "seller-question" (sellerQuestion $.Category .)}}
                 <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/price">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="version" value="{{if eq $.Form.EditID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">

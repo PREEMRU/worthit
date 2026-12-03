@@ -56,6 +56,12 @@ h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
 .spec-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; margin: 12px 0 0; font-size: .9rem; }
 .spec-summary dt, .spec-summary dd { margin: 0; overflow-wrap: anywhere; }
 .spec-summary dt { color: var(--ink-muted); }
+.seller-question { margin-top: 12px; padding: 10px 12px; background: #f3f5ef; border-radius: 8px; overflow-wrap: anywhere; }
+.seller-question details { margin-top: 4px; border: 0; }
+.seller-question summary { padding: 8px 0; color: var(--green); cursor: pointer; }
+.seller-question textarea { display: block; width: 100%; padding: 8px; font: inherit; border: 1px solid #aeb9af; border-radius: 8px; resize: vertical; }
+.seller-question button { margin-top: 8px; max-width: 100%; white-space: normal; }
+.seller-question [role="status"]:empty { display: none; }
 .spec-fields { margin-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: 15px; }
 .spec-fields > summary { padding: 10px 0; cursor: pointer; color: var(--green); }
 .spec-fields > label { margin: 10px 0 4px; }

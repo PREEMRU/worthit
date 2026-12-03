@@ -18,13 +18,14 @@ import (
 	"worthbuying/internal/store"
 )
 
-//go:embed templates/*.html static/style.css
+//go:embed templates/*.html static/style.css static/seller-question.js
 var assets embed.FS
 
 var pageTemplate = template.Must(template.New("compare.html").Funcs(template.FuncMap{
-	"rubles": compare.Rubles,
-	"status": compare.BudgetStatus,
-	"inches": compare.ScreenInches,
+	"rubles":         compare.Rubles,
+	"status":         compare.BudgetStatus,
+	"inches":         compare.ScreenInches,
+	"sellerQuestion": compare.SellerQuestion,
 }).ParseFS(assets, "templates/*.html"))
 
 const (
@@ -131,6 +132,7 @@ func New(db *store.Store, secureCookie bool) http.Handler {
 	mux.HandleFunc("GET /c/{category}", a.index)
 	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
+	mux.Handle("GET /static/seller-question.js", http.FileServerFS(assets))
 	for _, route := range []struct {
 		path      string
 		operation action

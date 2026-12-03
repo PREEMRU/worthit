@@ -1,0 +1,13 @@
+{{define "seller-question"}}
+  {{if .Text}}
+    <aside class="seller-question" aria-label="Уточнение характеристик">
+      <p><strong>Рекомендуется уточнить</strong> {{.Missing}}.</p>
+      <details data-seller-question>
+        <summary>Вопрос продавцу</summary>
+        <textarea readonly aria-label="Текст вопроса продавцу" rows="5">{{.Text}}</textarea>
+        <button type="button" class="secondary" hidden>Скопировать вопрос</button>
+        <p class="hint" role="status"></p>
+      </details>
+    </aside>
+  {{end}}
+{{end}}

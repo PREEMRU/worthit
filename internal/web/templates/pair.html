@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}} — Стоит брать?</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/seller-question.js" defer></script>
 </head>
 <body>
   <main class="pair-page">
@@ -47,10 +48,12 @@
           <td>
             {{if .A.SourceURL}}<a href="{{.A.SourceURL}}" aria-label="Открыть объявление А: {{.A.Title}}">Открыть объявление</a>{{end}}
             <a href="{{.SpecsURL .A.ID}}" aria-label="Дополнить характеристики А: {{.A.Title}}">Дополнить характеристики</a>
+            {{template "seller-question" (sellerQuestion .Category .A)}}
           </td>
           <td>
             {{if .B.SourceURL}}<a href="{{.B.SourceURL}}" aria-label="Открыть объявление Б: {{.B.Title}}">Открыть объявление</a>{{end}}
             <a href="{{.SpecsURL .B.ID}}" aria-label="Дополнить характеристики Б: {{.B.Title}}">Дополнить характеристики</a>
+            {{template "seller-question" (sellerQuestion .Category .B)}}
           </td>
         </tr>
       </tbody>
