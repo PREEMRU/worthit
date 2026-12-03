@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — Стоит брать?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="pair-page">
+    <a class="source" href="{{.Back}}">Вернуться</a>
+    <h1>{{.Title}}</h1>
+    <p>{{.Instructions}}</p>
+    <p class="issued-link"><label for="issued-link">Скопируйте ссылку</label>
+      <input id="issued-link" readonly value="{{.URL}}">
+    </p>
+  </main>
+</body>
+</html>

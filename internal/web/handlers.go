@@ -82,6 +82,8 @@ type form struct {
 	ImportFailed                                            bool
 	ImportPhotoURLs                                         []string
 	NegotiationID                                           int64
+	InspectionID                                            int64
+	InspectionNote                                          string
 }
 
 type page struct {
@@ -130,6 +132,8 @@ const (
 	addOffer
 	setPrice
 	setNegotiationStatus
+	setFinalist
+	setInspectionNote
 	editOffer
 	deleteOffer
 )
@@ -147,6 +151,15 @@ func newHandler(db *store.Store, secureCookie bool, importer func(context.Contex
 	mux.HandleFunc("POST /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/import", a.importOffer)
 	mux.HandleFunc("POST /c/{category}/offers/{id}/negotiation", a.post(setNegotiationStatus))
+	mux.HandleFunc("POST /c/{category}/offers/{id}/finalist", a.post(setFinalist))
+	mux.HandleFunc("POST /c/{category}/offers/{id}/inspection", a.post(setInspectionNote))
+	mux.HandleFunc("GET /c/{category}/offers/{id}/history", a.priceHistory)
+	mux.HandleFunc("POST /c/{category}/share", a.sharePair)
+	mux.HandleFunc("GET /s/{token}", a.viewSharedPair)
+	mux.HandleFunc("GET /transfer", a.transferStart)
+	mux.HandleFunc("POST /transfer", a.transferStart)
+	mux.HandleFunc("GET /transfer/{token}", a.transferFinish)
+	mux.HandleFunc("POST /transfer/{token}", a.transferFinish)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
 	mux.Handle("GET /static/seller-question.js", http.FileServerFS(assets))
 	for _, route := range []struct {
@@ -306,7 +319,8 @@ func (a *app) post(operation action) http.HandlerFunc {
 		var amount, version int64
 		var offer compare.Offer
 		var negotiation compare.NegotiationStatus
-		var id int64
+		var id, previousFinalist int64
+		var finalist bool
 		value := r.PostForm.Get
 		input.Errors = make(map[string]string)
 		if operation == addOffer {
@@ -320,7 +334,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 			input.Version = value("version")
 			var err error
 			version, err = strconv.ParseInt(input.Version, 10, 64)
-			if err != nil || version < 1 {
+			if operation != setFinalist && (err != nil || version < 1) {
 				http.Error(w, "Обновите страницу и повторите действие.", http.StatusBadRequest)
 				return
 			}
@@ -346,6 +360,21 @@ func (a *app) post(operation action) http.HandlerFunc {
 			offer = parseOffer(input.offerFields)
 			input.readSpecs(r.PostForm, &offer)
 			offer.ID, offer.Version = id, version
+		case setFinalist:
+			previous, err := strconv.ParseInt(value("previous_finalist"), 10, 64)
+			selected := value("finalist")
+			if err != nil || previous < 0 || (selected != "1" && selected != "0") {
+				http.Error(w, "Обновите страницу и повторите действие.", http.StatusBadRequest)
+				return
+			}
+			previousFinalist, finalist = previous, selected == "1"
+		case setInspectionNote:
+			input.InspectionID = id
+			note, valid := parseInspectionNote(value("inspection_note"))
+			input.InspectionNote = note
+			if !valid || !r.PostForm.Has("inspection_note") {
+				input.Errors["inspection_note"] = "Введите до 1000 символов обычного текста."
+			}
 		case setNegotiationStatus:
 			negotiation = compare.NegotiationStatus(value("negotiation_status"))
 			if !r.PostForm.Has("negotiation_status") || negotiation.Label() == "" {
@@ -379,6 +408,10 @@ func (a *app) post(operation action) http.HandlerFunc {
 			id, err = a.store.AddOffer(r.Context(), hash, now, category, offer, input.CreateKey)
 		case setPrice:
 			err = a.store.SetPrice(r.Context(), hash, now, category, id, amount, version)
+		case setFinalist:
+			err = a.store.SetFinalist(r.Context(), hash, now, category, id, previousFinalist, finalist)
+		case setInspectionNote:
+			err = a.store.SetInspectionNote(r.Context(), hash, now, category, id, input.InspectionNote, version)
 		case setNegotiationStatus:
 			err = a.store.SetNegotiationStatus(r.Context(), hash, now, category, id, negotiation, version)
 		case editOffer:
@@ -391,7 +424,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 			a.issueCookie(w, r, key, now)
 			destination := categoryPath(category)
 			switch operation {
-			case addOffer, setPrice, editOffer, setNegotiationStatus:
+			case addOffer, setPrice, editOffer, setNegotiationStatus, setFinalist, setInspectionNote:
 				destination += "#offer-" + strconv.FormatInt(id, 10)
 			case deleteOffer:
 				destination += "#offers-heading"
@@ -407,6 +440,13 @@ func (a *app) post(operation action) http.HandlerFunc {
 				conflict.ConflictTarget = "budget"
 			case setPrice:
 				conflict.ConflictTarget = "price"
+			case setFinalist:
+				conflict.ConflictTarget = "finalist"
+				conflict.ConflictMessage = "Финалист уже изменился в другой вкладке. Проверьте текущую отметку."
+			case setInspectionNote:
+				conflict.ConflictTarget = "inspection"
+				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Сверьте сохранённую заметку со своим черновиком."
+				conflict.InspectionID, conflict.InspectionNote = id, input.InspectionNote
 			case setNegotiationStatus:
 				conflict.ConflictTarget = "negotiation"
 				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Проверьте текущий статус и повторите действие."

@@ -21,6 +21,8 @@ type pairPage struct {
 	DifferencesOnly bool
 	Minimum         minimumForm
 	TrialA, TrialB  trialForm
+	ShareActive     bool
+	ShareKey        string
 }
 
 func (p pairPage) CategoryPath() string {
@@ -120,6 +122,12 @@ func (a *app) comparePair(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, pair.CurrentURL(), http.StatusSeeOther)
 		return
 	}
+	pair.ShareActive, err = a.store.PairShareActive(r.Context(), now, pair.A.ID, pair.B.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	pair.ShareKey = randomKey(16)
 	pair.Minimum = newMinimumForm(category, key, comparison.Minimum, offerA, offerB)
 	pair.TrialA = newTrialForm("trial_a", query.Get("trial_a"), offerA, pair.Budget)
 	pair.TrialB = newTrialForm("trial_b", query.Get("trial_b"), offerB, pair.Budget)

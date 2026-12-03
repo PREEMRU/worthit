@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Сравнение — Стоит брать?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="pair-page">
+    <header class="pair-intro">
+      <h1>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}}</h1>
+      <p>Только просмотр</p>
+    </header>
+    <table class="pair-table" aria-label="Сравнение двух вариантов">
+      <thead>
+        <tr>
+          <th scope="col">{{.TitleA}}<span class="pair-condition">{{if eq .ConditionA "new"}}Новый{{else}}Б/у{{end}}</span></th>
+          <th scope="col">{{.TitleB}}<span class="pair-condition">{{if eq .ConditionB "new"}}Новый{{else}}Б/у{{end}}</span></th>
+        </tr>
+      </thead>
+      <tbody><tr class="pair-section"><th colspan="2" scope="rowgroup">Стоимость сделки</th></tr></tbody>
+      {{range .Deal}}{{template "pair-row" .}}{{end}}
+      <tbody><tr class="pair-section"><th colspan="2" scope="rowgroup">Характеристики</th></tr></tbody>
+      {{range .Specs}}{{template "pair-row" .}}{{end}}
+    </table>
+  </main>
+</body>
+</html>

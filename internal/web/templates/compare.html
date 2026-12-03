@@ -16,7 +16,10 @@
     <nav class="categories" aria-label="Категории устройств">
       <a href="/c/laptop"{{if not $phone}} aria-current="page"{{end}}>Ноутбуки</a>
       <a href="/c/phone"{{if $phone}} aria-current="page"{{end}}>Смартфоны</a>
+      <a href="/transfer">Перенос подборок</a>
     </nav>
+    {{$finalistID := .FinalistID}}
+    {{if $finalistID}}<p class="hint"><a class="source" href="#offer-{{$finalistID}}">Перейти к финалисту</a></p>{{end}}
     <section class="budget" aria-labelledby="budget-label">
       <form method="post" action="{{.CategoryPath}}/budget">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -102,6 +105,14 @@
                     В сравнение
                   </label>
                 {{end}}
+                {{if .Finalist}}<p class="finalist">Финалист</p>{{end}}
+                <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/finalist">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="previous_finalist" value="{{$finalistID}}">
+                  <input type="hidden" name="finalist" value="{{if .Finalist}}0{{else}}1{{end}}">
+                  <button class="secondary" type="submit">{{if .Finalist}}Снять отметку{{else}}Выбрать финалистом{{end}}</button>
+                </form>
+                {{if and (eq $.Form.ConflictTarget "finalist") (eq $.Form.ConflictID .ID)}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                 {{if .SourceURL}}<a class="source" href="{{.SourceURL}}">Открыть объявление</a>{{end}}
                 {{if .ExtraCost}}
                   {{if eq .Total .Price}}<p class="hint">Доплат нет</p>
@@ -154,6 +165,24 @@
                   {{if eq $.Form.EditID .ID}}<p class="error" id="price-error-{{.ID}}" role="alert">{{index $.Form.Errors "price"}}</p>{{end}}
                   {{if and (eq $.Form.ConflictTarget "price") (eq $.Form.ConflictID .ID)}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                 </form>
+                <a class="source" href="{{$.CategoryPath}}/offers/{{.ID}}/history">История цены</a>
+                {{$inspectionDraft := eq $.Form.InspectionID .ID}}
+                <details {{if or .InspectionNote $inspectionDraft}}open{{end}}>
+                  <summary>Заметка после осмотра</summary>
+                  {{if and $inspectionDraft (eq $.Form.ConflictTarget "inspection")}}
+                    {{template "conflict-notice" $.Form.ConflictMessage}}
+                    {{with .InspectionNote}}<p class="inspection-text">Сохранённая заметка — {{.}}</p>{{end}}
+                  {{end}}
+                  <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/inspection">
+                    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                    <input type="hidden" name="version" value="{{.Version}}">
+                    <label class="sr-only" for="inspection-{{.ID}}">Заметка после осмотра {{.Title}}</label>
+                    {{$inspectionError := and $inspectionDraft (index $.Form.Errors "inspection_note")}}
+                    <textarea id="inspection-{{.ID}}" name="inspection_note" rows="3" maxlength="1000"{{if $inspectionError}} autofocus aria-invalid="true" aria-describedby="inspection-error-{{.ID}}"{{end}}>{{if $inspectionDraft}}{{$.Form.InspectionNote}}{{else}}{{.InspectionNote}}{{end}}</textarea>
+                    {{if $inspectionError}}<p class="error" id="inspection-error-{{.ID}}" role="alert">{{$inspectionError}}</p>{{end}}
+                    <button class="secondary" type="submit">Сохранить заметку</button>
+                  </form>
+                </details>
                 <a class="source" href="{{$.CategoryPath}}?specs={{.ID}}#edit-{{.ID}}-specs">Дополнить характеристики</a>
                 {{$detailsConflict := and (eq $.Form.ConflictTarget "details") (eq $.Form.ConflictID .ID)}}
                 <details {{if or (eq $.Form.DetailsID .ID) (eq $.Form.SpecsID .ID) $detailsConflict}}open{{end}}>

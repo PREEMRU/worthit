@@ -18,6 +18,14 @@
       <a href="{{.PairURL}}"{{if not .DifferencesOnly}} aria-current="page"{{end}}>Все поля</a>
       <a href="{{.PairURL}}&amp;mode=diff"{{if .DifferencesOnly}} aria-current="page"{{end}}>Только различия</a>
     </nav>
+    <form class="pair-picker" method="post" action="{{.CategoryPath}}/share">
+      <input type="hidden" name="csrf" value="{{.Minimum.CSRF}}">
+      <input type="hidden" name="share_key" value="{{.ShareKey}}">
+      <input type="hidden" name="a" value="{{.A.ID}}">
+      <input type="hidden" name="b" value="{{.B.ID}}">
+      <button class="secondary" type="submit" name="action" value="create">{{if .ShareActive}}Обновить ссылку{{else}}Поделиться сравнением{{end}}</button>
+      {{if .ShareActive}}<button class="secondary" type="submit" name="action" value="revoke">Отозвать ссылку</button>{{end}}
+    </form>
     {{template "pair-options" .}}
     <table class="pair-table" id="pair-results" aria-label="Сравнение двух вариантов">
       <thead>
@@ -26,12 +34,14 @@
             <span class="pair-letter">А</span> {{.A.Title}}
             <span class="pair-condition">{{if eq .A.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
             {{if or .A.NegotiationStatus .B.NegotiationStatus}}<span class="pair-condition">{{.A.NegotiationStatus.Label}}</span>{{end}}
+            {{if .A.Finalist}}<span class="finalist">Финалист</span>{{end}}
             {{template "minimum-status" .Minimum.A}}
           </th>
           <th scope="col">
             <span class="pair-letter">Б</span> {{.B.Title}}
             <span class="pair-condition">{{if eq .B.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
             {{if or .A.NegotiationStatus .B.NegotiationStatus}}<span class="pair-condition">{{.B.NegotiationStatus.Label}}</span>{{end}}
+            {{if .B.Finalist}}<span class="finalist">Финалист</span>{{end}}
             {{template "minimum-status" .Minimum.B}}
           </th>
         </tr>
@@ -53,11 +63,13 @@
           <td>
             {{if .A.SourceURL}}<a href="{{.A.SourceURL}}" aria-label="Открыть объявление А: {{.A.Title}}">Открыть объявление</a>{{end}}
             <a href="{{.SpecsURL .A.ID}}" aria-label="Дополнить характеристики А: {{.A.Title}}">Дополнить характеристики</a>
+            {{with .A.InspectionNote}}<p class="inspection-text">{{.}}</p>{{end}}
             {{template "seller-question" (sellerQuestion .Category .A)}}
           </td>
           <td>
             {{if .B.SourceURL}}<a href="{{.B.SourceURL}}" aria-label="Открыть объявление Б: {{.B.Title}}">Открыть объявление</a>{{end}}
             <a href="{{.SpecsURL .B.ID}}" aria-label="Дополнить характеристики Б: {{.B.Title}}">Дополнить характеристики</a>
+            {{with .B.InspectionNote}}<p class="inspection-text">{{.}}</p>{{end}}
             {{template "seller-question" (sellerQuestion .Category .B)}}
           </td>
         </tr>

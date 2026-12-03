@@ -244,8 +244,10 @@ func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, cate
 		if err != nil {
 			return err
 		}
-		_, err = saveSpecs(ctx, tx, category, id, offer)
-		return err
+		if _, err := saveSpecs(ctx, tx, category, id, offer); err != nil {
+			return err
+		}
+		return recordPrice(ctx, tx, id, offer.Price, now)
 	})
 	if err != nil {
 		return 0, err
@@ -255,14 +257,14 @@ func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, cate
 
 func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, offer compare.Offer) error {
 	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
-		var version int64
+		var version, oldPrice int64
 		var same bool
 		err := tx.QueryRowContext(ctx, `
-			SELECT version, title = ? AND price_kop = ? AND condition = ?
+			SELECT version, price_kop, title = ? AND price_kop = ? AND condition = ?
 			       AND source_url IS nullif(?, '') AND extra_cost_kop IS ? AND extra_note IS nullif(?, '')
 			FROM offers WHERE id = ? AND comparison_id = ?`,
 			offer.Title, offer.Price, offer.Condition, offer.SourceURL, offer.ExtraCost, offer.ExtraNote,
-			offer.ID, comparison.ID).Scan(&version, &same)
+			offer.ID, comparison.ID).Scan(&version, &oldPrice, &same)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrOffer
 		}
@@ -282,7 +284,10 @@ func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, cat
 			WHERE id = ? AND comparison_id = ?`,
 			offer.Title, offer.Price, offer.Condition, offer.SourceURL, offer.ExtraCost, offer.ExtraNote,
 			offer.ID, comparison.ID)
-		return err
+		if err != nil || oldPrice == offer.Price {
+			return err
+		}
+		return recordPrice(ctx, tx, offer.ID, offer.Price, now)
 	})
 }
 
@@ -324,6 +329,9 @@ func (s *Store) SetPrice(ctx context.Context, hash [32]byte, now time.Time, cate
 		_, err = tx.ExecContext(ctx, `
 			UPDATE offers SET price_kop = ?, version = version + 1 WHERE id = ? AND comparison_id = ?`,
 			price, id, comparison.ID)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordPrice(ctx, tx, id, price, now)
 	})
 }

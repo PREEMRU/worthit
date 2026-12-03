@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перенос подборок — Стоит брать?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="pair-page">
+    <a class="source" href="/">Вернуться к подборкам</a>
+    <h1>Перенос подборок</h1>
+    <p>Обе подборки откроются на новом устройстве. После подтверждения доступ из прежнего браузера завершится.</p>
+    {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+    <form class="issued-link" method="post" action="{{if .Redeem}}{{.Redeem}}{{else}}/transfer{{end}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{if .Redeem}}
+        <button type="submit">Перенести сюда</button>
+      {{else}}
+        <input type="hidden" name="transfer_key" value="{{.Nonce}}">
+        <button type="submit">Создать одноразовую ссылку</button>
+      {{end}}
+    </form>
+  </main>
+</body>
+</html>

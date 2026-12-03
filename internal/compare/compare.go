@@ -33,6 +33,8 @@ type Offer struct {
 	Laptop            *LaptopSpecs
 	Phone             *PhoneSpecs
 	NegotiationStatus NegotiationStatus
+	Finalist          bool
+	InspectionNote    string
 }
 
 func ParseRubles(input string) (int64, bool) {

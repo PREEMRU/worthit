@@ -7,17 +7,23 @@ import (
 	"worthbuying/internal/compare"
 )
 
-func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category compare.Category) ([]compare.Offer, error) {
+func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category compare.Category, pairIDs ...int64) ([]compare.Offer, error) {
 	const common = `SELECT offers.id, title, price_kop, condition, version,
-		coalesce(source_url, ''), extra_cost_kop, coalesce(extra_note, ''), negotiation_status, `
-	const list = ` WHERE comparison_id = ? ORDER BY offers.id`
+		coalesce(source_url, ''), extra_cost_kop, coalesce(extra_note, ''), negotiation_status, finalist, inspection_note, `
+	args := []any{comparisonID}
+	list := ` WHERE comparison_id = ?`
+	if len(pairIDs) == 2 {
+		list += ` AND offers.id IN (?, ?)`
+		args = append(args, pairIDs[0], pairIDs[1])
+	}
+	list += ` ORDER BY offers.id`
 	query := common + `coalesce(cpu, ''), coalesce(gpu, ''), ram_gb, storage_gb, screen_hundredths, refresh_hz, weight_g
 		FROM offers LEFT JOIN laptop_specs ON offer_id = offers.id` + list
 	if category == compare.Phone {
 		query = common + `storage_gb, ram_gb, battery_health_pct, screen_hundredths, coalesce(os, ''), battery_mah, refresh_hz, esim
 			FROM offers LEFT JOIN phone_specs ON offer_id = offers.id` + list
 	}
-	rows, err := tx.QueryContext(ctx, query, comparisonID)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +34,7 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 		var laptop compare.LaptopSpecs
 		var phone compare.PhoneSpecs
 		fields := []any{&offer.ID, &offer.Title, &offer.Price, &offer.Condition, &offer.Version,
-			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote, &offer.NegotiationStatus}
+			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote, &offer.NegotiationStatus, &offer.Finalist, &offer.InspectionNote}
 		if category == compare.Phone {
 			fields = append(fields, &phone.StorageGB, &phone.RAMGB, &phone.BatteryHealthPct, &phone.ScreenHundredths,
 				&phone.OS, &phone.BatteryMAh, &phone.RefreshHz, &phone.ESIM)

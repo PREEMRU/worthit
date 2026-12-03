@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>История цены — Стоит брать?</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="pair-page">
+    <a class="source" href="{{.Back}}">Вернуться к варианту</a>
+    <h1>История цены</h1>
+    <p>{{.Title}}</p>
+    <ol class="offers history">
+      {{range .Records}}
+        <li class="offer"><strong>{{rubles .Price}} ₽</strong> <span class="hint">{{.Date}}</span></li>
+      {{else}}
+        <li class="empty">На этой странице записей нет.</li>
+      {{end}}
+    </ol>
+    {{if .Next}}<a class="source" href="{{.Next}}">Более ранние изменения</a>{{end}}
+  </main>
+</body>
+</html>
