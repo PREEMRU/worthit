@@ -66,8 +66,8 @@ label, legend { display: block; font-size: .9rem; font-weight: 650; }
 .inline { margin-top: 4px; }
 .money { position: relative; flex: 1; min-width: 0; }
 .money span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--ink-muted); }
-input:not([type="radio"]):not([type="hidden"]), select, button { font: inherit; border-radius: 8px; padding: 8px 11px; min-height: 43px; }
-input:not([type="radio"]):not([type="hidden"]), select { width: 100%; color: inherit; border: 1px solid #aeb9af; background: #fff; }
+input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), select, button { font: inherit; border-radius: 8px; padding: 8px 11px; min-height: 43px; }
+input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), select { width: 100%; color: inherit; border: 1px solid #aeb9af; background: #fff; }
 .money input:not([type="radio"]):not([type="hidden"]) { padding-right: 32px; }
 [aria-invalid="true"] { border-color: var(--error); }
 button { border: 1px solid var(--green); color: #fff; background: var(--green); cursor: pointer; }
