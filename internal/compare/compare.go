@@ -14,6 +14,13 @@ const maxRubles int64 = 10_000_000
 
 var rublesPattern = regexp.MustCompile(`^(?:[0-9]+|[0-9]{1,3}(?:[ \x{00a0}\x{202f}][0-9]{3})+)$`)
 
+type Category string
+
+const (
+	Laptop Category = "laptop"
+	Phone  Category = "phone"
+)
+
 type Offer struct {
 	ID        int64
 	Title     string

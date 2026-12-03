@@ -63,8 +63,13 @@ type form struct {
 
 type page struct {
 	store.Comparison
+	Category     compare.Category
 	CSRF, NewKey string
 	Form         form
+}
+
+func (p page) CategoryPath() string {
+	return categoryPath(p.Category)
 }
 
 func (p page) AddFields() offerFields {
@@ -103,13 +108,38 @@ func New(db *store.Store, secureCookie bool) http.Handler {
 	a := &app{store: db, secureCookie: secureCookie}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
+	mux.HandleFunc("GET /c/{category}", a.index)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
-	mux.HandleFunc("POST /budget", a.post(setBudget))
-	mux.HandleFunc("POST /offers", a.post(addOffer))
-	mux.HandleFunc("POST /offers/{id}/price", a.post(setPrice))
-	mux.HandleFunc("POST /offers/{id}/edit", a.post(editOffer))
-	mux.HandleFunc("POST /offers/{id}/delete", a.post(deleteOffer))
+	for _, route := range []struct {
+		path      string
+		operation action
+	}{
+		{"/budget", setBudget},
+		{"/offers", addOffer},
+		{"/offers/{id}/price", setPrice},
+		{"/offers/{id}/edit", editOffer},
+		{"/offers/{id}/delete", deleteOffer},
+	} {
+		handle := a.post(route.operation)
+		mux.HandleFunc("POST "+route.path, handle)
+		mux.HandleFunc("POST /c/{category}"+route.path, handle)
+	}
 	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+func categoryForRequest(r *http.Request) (compare.Category, bool) {
+	switch compare.Category(r.PathValue("category")) {
+	case "", compare.Laptop:
+		return compare.Laptop, true
+	case compare.Phone:
+		return compare.Phone, true
+	default:
+		return "", false
+	}
+}
+
+func categoryPath(category compare.Category) string {
+	return "/c/" + string(category)
 }
 
 func randomKey(size int) string {
@@ -155,6 +185,11 @@ func (a *app) issueCookie(w http.ResponseWriter, r *http.Request, key string, no
 
 func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	category, ok := categoryForRequest(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	if r.Method == http.MethodHead {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		return
@@ -164,12 +199,13 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	var comparison store.Comparison
 	err := store.ErrSession
 	if key != "" {
-		comparison, err = a.store.Load(r.Context(), ownerHash(key), now)
+		comparison, err = a.store.Load(r.Context(), ownerHash(key), now, category)
 	}
 	if errors.Is(err, store.ErrSession) {
 		key = randomKey(32)
-		comparison, err = a.store.Create(r.Context(), ownerHash(key), now)
+		err = a.store.Create(r.Context(), ownerHash(key), now)
 		if err == nil {
+			comparison = store.Comparison{Version: 1}
 			a.issueCookie(w, r, key, now)
 		}
 	}
@@ -177,12 +213,17 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, http.StatusOK, comparison, key, form{})
+	render(w, http.StatusOK, category, comparison, key, form{})
 }
 
 func (a *app) post(operation action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		category, ok := categoryForRequest(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 		if err := r.ParseForm(); err != nil {
 			var tooLarge *http.MaxBytesError
@@ -257,31 +298,31 @@ func (a *app) post(operation action) http.HandlerFunc {
 		}
 
 		if len(input.Errors) > 0 {
-			a.rerender(w, r, key, now, id, http.StatusUnprocessableEntity, input)
+			a.rerender(w, r, key, now, category, id, http.StatusUnprocessableEntity, input)
 			return
 		}
 		var err error
 		switch operation {
 		case setBudget:
-			err = a.store.SetBudget(r.Context(), hash, now, amount, version)
+			err = a.store.SetBudget(r.Context(), hash, now, category, amount, version)
 		case addOffer:
-			id, err = a.store.AddOffer(r.Context(), hash, now, offer, input.CreateKey)
+			id, err = a.store.AddOffer(r.Context(), hash, now, category, offer, input.CreateKey)
 		case setPrice:
-			err = a.store.SetPrice(r.Context(), hash, now, id, amount, version)
+			err = a.store.SetPrice(r.Context(), hash, now, category, id, amount, version)
 		case editOffer:
-			err = a.store.EditOffer(r.Context(), hash, now, offer)
+			err = a.store.EditOffer(r.Context(), hash, now, category, offer)
 		case deleteOffer:
-			err = a.store.DeleteOffer(r.Context(), hash, now, id, version)
+			err = a.store.DeleteOffer(r.Context(), hash, now, category, id, version)
 		}
 		switch {
 		case err == nil:
 			a.issueCookie(w, r, key, now)
-			destination := "/"
+			destination := categoryPath(category)
 			switch operation {
 			case addOffer, setPrice, editOffer:
-				destination = "/#offer-" + strconv.FormatInt(id, 10)
+				destination += "#offer-" + strconv.FormatInt(id, 10)
 			case deleteOffer:
-				destination = "/#offers-heading"
+				destination += "#offers-heading"
 			}
 			http.Redirect(w, r, destination, http.StatusSeeOther)
 		case errors.Is(err, store.ErrStale):
@@ -298,7 +339,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 				conflict.ConflictTarget = "details"
 				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Проверьте сохранённые данные и повторите действие."
 			}
-			a.rerender(w, r, key, now, id, http.StatusConflict, conflict)
+			a.rerender(w, r, key, now, category, id, http.StatusConflict, conflict)
 		default:
 			handlePostError(w, r, err)
 		}
@@ -316,7 +357,7 @@ func parseOffer(input offerFields) compare.Offer {
 		fieldErrors["offerPrice"] = moneyError
 	}
 	if input.Condition != "new" && input.Condition != "used" {
-		fieldErrors["condition"] = "Выберите состояние ноутбука."
+		fieldErrors["condition"] = "Выберите состояние устройства."
 	}
 	sourceURL, urlOK := compare.ParseSourceURL(input.SourceURL)
 	if !urlOK {
@@ -334,8 +375,8 @@ func parseOffer(input offerFields) compare.Offer {
 		SourceURL: sourceURL, ExtraCost: extraCost, ExtraNote: extraNote}
 }
 
-func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now time.Time, id int64, status int, input form) {
-	comparison, err := a.store.Load(r.Context(), ownerHash(key), now)
+func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now time.Time, category compare.Category, id int64, status int, input form) {
+	comparison, err := a.store.Load(r.Context(), ownerHash(key), now, category)
 	if err != nil {
 		handlePostError(w, r, err)
 		return
@@ -353,7 +394,7 @@ func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now t
 			return
 		}
 	}
-	render(w, status, comparison, key, input)
+	render(w, status, category, comparison, key, input)
 }
 
 func handlePostError(w http.ResponseWriter, r *http.Request, err error) {
@@ -372,13 +413,13 @@ func fail(w http.ResponseWriter, err error) {
 	http.Error(w, "Не удалось обработать запрос. Попробуйте ещё раз.", http.StatusInternalServerError)
 }
 
-func render(w http.ResponseWriter, status int, comparison store.Comparison, key string, input form) {
+func render(w http.ResponseWriter, status int, category compare.Category, comparison store.Comparison, key string, input form) {
 	addKey := input.CreateKey
 	if addKey == "" {
 		addKey = randomKey(16)
 	}
 	var output bytes.Buffer
-	data := page{Comparison: comparison, CSRF: csrfToken(key), NewKey: addKey, Form: input}
+	data := page{Comparison: comparison, Category: category, CSRF: csrfToken(key), NewKey: addKey, Form: input}
 	if err := pageTemplate.Execute(&output, data); err != nil {
 		fail(w, err)
 		return

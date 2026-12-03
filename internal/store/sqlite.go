@@ -115,49 +115,51 @@ func applyMigration(ctx context.Context, db *sql.DB, name string) error {
 	return tx.Commit()
 }
 
-func (s *Store) Create(ctx context.Context, hash [32]byte, now time.Time) (Comparison, error) {
+func (s *Store) Create(ctx context.Context, hash [32]byte, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Comparison{}, err
+		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM comparisons WHERE expires_at <= ?`, now.Unix()); err != nil {
-		return Comparison{}, err
+	if _, err := tx.ExecContext(ctx, `DELETE FROM owners WHERE expires_at <= ?`, now.Unix()); err != nil {
+		return err
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO comparisons(owner_hash, expires_at) VALUES (?, ?)`,
-		hash[:], now.Add(SessionLifetime).Unix())
-	if err != nil {
-		return Comparison{}, err
+	if _, err := tx.ExecContext(ctx, `INSERT INTO owners(owner_hash, expires_at) VALUES (?, ?)`,
+		hash[:], now.Add(SessionLifetime).Unix()); err != nil {
+		return err
 	}
-	id, err := result.LastInsertId()
-	if err != nil {
-		return Comparison{}, err
-	}
-	return Comparison{ID: id, Version: 1}, tx.Commit()
+	return tx.Commit()
 }
 
-func lookup(ctx context.Context, tx *sql.Tx, hash [32]byte, now time.Time) (Comparison, error) {
+func lookup(ctx context.Context, tx *sql.Tx, hash [32]byte, now time.Time, category compare.Category) (int64, Comparison, error) {
+	var ownerID int64
 	var comparison Comparison
 	err := tx.QueryRowContext(ctx, `
-		SELECT id, coalesce(budget_kop, 0), version FROM comparisons
-		WHERE owner_hash = ? AND expires_at > ?`, hash[:], now.Unix()).
-		Scan(&comparison.ID, &comparison.Budget, &comparison.Version)
+		SELECT owners.id, coalesce(comparisons.id, 0), coalesce(comparisons.budget_kop, 0),
+		       coalesce(comparisons.version, 1)
+		FROM owners
+		LEFT JOIN comparisons ON comparisons.owner_id = owners.id AND comparisons.category = ?
+		WHERE owners.owner_hash = ? AND owners.expires_at > ?`, category, hash[:], now.Unix()).
+		Scan(&ownerID, &comparison.ID, &comparison.Budget, &comparison.Version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Comparison{}, ErrSession
+		return 0, Comparison{}, ErrSession
 	}
-	return comparison, err
+	return ownerID, comparison, err
 }
 
-func (s *Store) Load(ctx context.Context, hash [32]byte, now time.Time) (Comparison, error) {
+func (s *Store) Load(ctx context.Context, hash [32]byte, now time.Time, category compare.Category) (Comparison, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Comparison{}, err
 	}
 	defer tx.Rollback()
 
-	comparison, err := lookup(ctx, tx, hash, now)
+	_, comparison, err := lookup(ctx, tx, hash, now, category)
 	if err != nil {
 		return Comparison{}, err
+	}
+	if comparison.ID == 0 {
+		return comparison, tx.Commit()
 	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, title, price_kop, condition, version,
@@ -182,29 +184,36 @@ func (s *Store) Load(ctx context.Context, hash [32]byte, now time.Time) (Compari
 	return comparison, tx.Commit()
 }
 
-func (s *Store) save(ctx context.Context, hash [32]byte, now time.Time, change func(*sql.Tx, Comparison) error) error {
+func (s *Store) save(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, change func(*sql.Tx, Comparison) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	comparison, err := lookup(ctx, tx, hash, now)
+	ownerID, comparison, err := lookup(ctx, tx, hash, now, category)
 	if err != nil {
 		return err
+	}
+	if comparison.ID == 0 {
+		err = tx.QueryRowContext(ctx, `INSERT INTO comparisons(owner_id, category) VALUES (?, ?) RETURNING id`,
+			ownerID, category).Scan(&comparison.ID)
+		if err != nil {
+			return err
+		}
 	}
 	if err := change(tx, comparison); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE comparisons SET expires_at = max(expires_at, ?) WHERE id = ?`,
-		now.Add(SessionLifetime).Unix(), comparison.ID)
+	_, err = tx.ExecContext(ctx, `UPDATE owners SET expires_at = max(expires_at, ?) WHERE id = ?`,
+		now.Add(SessionLifetime).Unix(), ownerID)
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, budget, version int64) error {
-	return s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, budget, version int64) error {
+	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		if comparison.Budget == budget {
 			return nil
 		}
@@ -217,9 +226,9 @@ func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, bud
 	})
 }
 
-func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, offer compare.Offer, key string) (int64, error) {
+func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, offer compare.Offer, key string) (int64, error) {
 	var id int64
-	err := s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+	err := s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO offers(comparison_id, title, price_kop, condition, create_key, source_url, extra_cost_kop, extra_note)
 			VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''))
@@ -238,8 +247,8 @@ func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, offe
 	return id, nil
 }
 
-func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, offer compare.Offer) error {
-	return s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, offer compare.Offer) error {
+	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		var version int64
 		var same bool
 		err := tx.QueryRowContext(ctx, `
@@ -267,8 +276,8 @@ func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, off
 	})
 }
 
-func (s *Store) DeleteOffer(ctx context.Context, hash [32]byte, now time.Time, id, version int64) error {
-	return s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+func (s *Store) DeleteOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, id, version int64) error {
+	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		var currentVersion int64
 		err := tx.QueryRowContext(ctx, `
 			SELECT version FROM offers WHERE id = ? AND comparison_id = ?`,
@@ -287,8 +296,8 @@ func (s *Store) DeleteOffer(ctx context.Context, hash [32]byte, now time.Time, i
 	})
 }
 
-func (s *Store) SetPrice(ctx context.Context, hash [32]byte, now time.Time, id, price, version int64) error {
-	return s.save(ctx, hash, now, func(tx *sql.Tx, comparison Comparison) error {
+func (s *Store) SetPrice(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, id, price, version int64) error {
+	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		var currentPrice, currentVersion int64
 		err := tx.QueryRowContext(ctx, `
 			SELECT price_kop, version FROM offers WHERE id = ? AND comparison_id = ?`,

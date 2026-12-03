@@ -21,19 +21,25 @@ func TestSessionLifetime(t *testing.T) {
 	defer db.Close()
 	now := time.Now().Truncate(time.Second)
 	hash := [32]byte{1}
-	draft, err := db.Create(ctx, hash, now)
-	if err != nil {
+	if err := db.Create(ctx, hash, now); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := db.Load(ctx, hash, now, compare.Laptop)
+	if err != nil || draft.ID != 0 || draft.Version != 1 {
+		t.Fatalf("new owner's list: got %+v, error %v", draft, err)
+	}
+	if err := db.SetBudget(ctx, hash, now, compare.Laptop, 3_000_000, draft.Version); err != nil {
 		t.Fatal(err)
 	}
 	savedAt := now.Add(SessionLifetime - time.Hour)
-	if err := db.SetBudget(ctx, hash, savedAt, 3_000_000, draft.Version); err != nil {
+	if err := db.SetBudget(ctx, hash, savedAt, compare.Phone, 3_500_000, 1); err != nil {
 		t.Fatal(err)
 	}
-	found, err := db.Load(ctx, hash, savedAt.Add(SessionLifetime-time.Second))
+	found, err := db.Load(ctx, hash, savedAt.Add(SessionLifetime-time.Second), compare.Laptop)
 	if err != nil || found.Budget != 3_000_000 {
 		t.Fatalf("renewed session: budget %d, error %v", found.Budget, err)
 	}
-	if _, err := db.Load(ctx, hash, savedAt.Add(SessionLifetime)); !errors.Is(err, ErrSession) {
+	if _, err := db.Load(ctx, hash, savedAt.Add(SessionLifetime), compare.Phone); !errors.Is(err, ErrSession) {
 		t.Fatalf("expired session: got %v, want ErrSession", err)
 	}
 }
@@ -41,17 +47,7 @@ func TestSessionLifetime(t *testing.T) {
 func TestUpgradeOffersFromVersionOne(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "upgrade.sqlite")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { old.Close() })
-	if _, err := old.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY) STRICT`); err != nil {
-		t.Fatal(err)
-	}
-	if err := applyMigration(ctx, old, "001_init.sql"); err != nil {
-		t.Fatal(err)
-	}
+	old := legacyDatabase(t, path, "001_init.sql")
 	now := time.Now()
 	hash := [32]byte{1}
 	if _, err := old.ExecContext(ctx, `
@@ -74,7 +70,7 @@ func TestUpgradeOffersFromVersionOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	saved, err := db.Load(ctx, hash, now)
+	saved, err := db.Load(ctx, hash, now, compare.Laptop)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,19 +87,7 @@ func TestUpgradeOffersFromVersionOne(t *testing.T) {
 func TestUpgradePreservesVersionTwoComparisons(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "version-two.sqlite")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { old.Close() })
-	if _, err := old.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY) STRICT`); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"001_init.sql", "002_offer_details.sql"} {
-		if err := applyMigration(ctx, old, name); err != nil {
-			t.Fatal(err)
-		}
-	}
+	old := legacyDatabase(t, path, "001_init.sql", "002_offer_details.sql")
 	now := time.Now().Truncate(time.Second)
 	first, second, expired := [32]byte{1}, [32]byte{2}, [32]byte{3}
 	if _, err := old.ExecContext(ctx, `
@@ -146,18 +130,96 @@ func TestUpgradePreservesVersionTwoComparisons(t *testing.T) {
 				SourceURL: "https://example.test/second"},
 		},
 	}
-	if got, err := db.Load(ctx, first, now); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := db.Load(ctx, first, now, compare.Laptop); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("first comparison: got %+v, want %+v, error %v", got, want, err)
 	}
-	if got, err := db.Load(ctx, second, now); err != nil || got.Budget != 0 ||
+	if got, err := db.Load(ctx, second, now, compare.Laptop); err != nil || got.Budget != 0 ||
 		len(got.Offers) != 1 || got.Offers[0].ID != 16 {
 		t.Fatalf("second comparison: got %+v, error %v", got, err)
 	}
-	if _, err := db.Load(ctx, expired, now); !errors.Is(err, ErrSession) {
+	if _, err := db.Load(ctx, expired, now, compare.Laptop); !errors.Is(err, ErrSession) {
 		t.Fatalf("expired comparison: got %v, want ErrSession", err)
 	}
 	offer := compare.Offer{Title: "Добавленный вариант", Condition: "used", Price: 2800000}
-	if id, err := db.AddOffer(ctx, first, now, offer, "abcdefghijklmnopqrstuy"); err != nil || id <= 30 {
+	if id, err := db.AddOffer(ctx, first, now, compare.Laptop, offer, "abcdefghijklmnopqrstuy"); err != nil || id <= 30 {
 		t.Fatalf("new offer: got id %d, want greater than 30, error %v", id, err)
 	}
+}
+
+func TestUpgradePreservesSequenceOfEmptyOffers(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "empty-offers.sqlite")
+	old := legacyDatabase(t, path, "001_init.sql", "002_offer_details.sql")
+	now := time.Now().Truncate(time.Second)
+	hash := [32]byte{1}
+	if _, err := old.ExecContext(ctx, `
+		INSERT INTO comparisons(id, owner_hash, expires_at) VALUES (9, ?, ?);
+	`, hash[:], now.Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.ExecContext(ctx, `
+		INSERT INTO offers(id, comparison_id, title, condition, price_kop, create_key)
+		VALUES (30, 9, 'Удалённый вариант', 'new', 3000000, 'abcdefghijklmnopqrstuv');
+		DELETE FROM offers;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	offer := compare.Offer{Title: "Новый вариант", Condition: "new", Price: 2800000}
+	if id, err := db.AddOffer(ctx, hash, now, compare.Phone, offer, "abcdefghijklmnopqrstuw"); err != nil || id <= 30 {
+		t.Fatalf("new offer: got id %d, want greater than 30, error %v", id, err)
+	}
+}
+
+func TestCategoryMigrationRollsBackOnInvalidReference(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "invalid-reference.sqlite")
+	old := legacyDatabase(t, path, "001_init.sql", "002_offer_details.sql")
+	if _, err := old.ExecContext(ctx, `
+		PRAGMA foreign_keys = OFF;
+		INSERT INTO offers(comparison_id, title, condition, price_kop, create_key)
+		VALUES (99, 'Вариант без подборки', 'new', 3000000, 'abcdefghijklmnopqrstuv');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := Open(ctx, path); err == nil {
+		db.Close()
+		t.Fatal("migration accepted an orphaned offer")
+	}
+	var version, oldColumn, offers int
+	err := old.QueryRowContext(ctx, `
+		SELECT (SELECT max(version) FROM schema_migrations),
+		       (SELECT count(*) FROM pragma_table_info('comparisons') WHERE name = 'owner_hash'),
+		       (SELECT count(*) FROM offers WHERE comparison_id = 99)
+	`).Scan(&version, &oldColumn, &offers)
+	if err != nil || version != 2 || oldColumn != 1 || offers != 1 {
+		t.Fatalf("rollback: version %d, legacy column count %d, offer count %d, error %v",
+			version, oldColumn, offers, err)
+	}
+}
+
+func legacyDatabase(t *testing.T, path string, names ...string) *sql.DB {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY) STRICT`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if err := applyMigration(ctx, db, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
 }

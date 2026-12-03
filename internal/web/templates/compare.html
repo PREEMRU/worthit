@@ -1,22 +1,26 @@
-<!doctype html>
+{{$phone := eq .Category "phone"}}<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Стоит брать? — сравнение ноутбуков</title>
+  <title>Стоит брать? — сравнение {{if $phone}}смартфонов{{else}}ноутбуков{{end}}</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <main>
     <header class="intro">
       <h1>Стоит брать?</h1>
-      <p>Сравнение новых и б/у ноутбуков по бюджету</p>
+      <p>Сравнение новых и б/у {{if $phone}}смартфонов{{else}}ноутбуков{{end}} по бюджету</p>
     </header>
+    <nav class="categories" aria-label="Категории устройств">
+      <a href="/c/laptop"{{if not $phone}} aria-current="page"{{end}}>Ноутбуки</a>
+      <a href="/c/phone"{{if $phone}} aria-current="page"{{end}}>Смартфоны</a>
+    </nav>
     <section class="budget" aria-labelledby="budget-label">
-      <form method="post" action="/budget">
+      <form method="post" action="{{.CategoryPath}}/budget">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <input type="hidden" name="version" value="{{if index .Form.Errors "budget"}}{{.Form.Version}}{{else}}{{.Version}}{{end}}">
-        <label id="budget-label" for="budget">Мой бюджет</label>
+        <label id="budget-label" for="budget">Бюджет на {{if $phone}}смартфон{{else}}ноутбук{{end}}</label>
         <div class="inline">
           <div class="money">
             <input id="budget" name="budget" inputmode="numeric" placeholder="30 000" required
@@ -32,8 +36,8 @@
     </section>
     <div class="workspace">
       <section aria-labelledby="add-heading">
-        <h2 id="add-heading">Добавить ноутбук</h2>
-        <form class="add" method="post" action="/offers">
+        <h2 id="add-heading">Добавить {{if $phone}}смартфон{{else}}ноутбук{{end}}</h2>
+        <form class="add" method="post" action="{{.CategoryPath}}/offers">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="create_key" value="{{.NewKey}}">
           {{template "offer-fields" .AddFields}}
@@ -70,7 +74,7 @@
                     {{else}}<p class="status over">Доплаты исчерпывают бюджет.</p>{{end}}
                   {{end}}
                 {{end}}
-                <form method="post" action="/offers/{{.ID}}/price">
+                <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/price">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="version" value="{{if eq $.Form.EditID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
                   <label for="price-{{.ID}}">Цена</label>
@@ -90,13 +94,13 @@
                 <details {{if or (eq $.Form.DetailsID .ID) $detailsConflict}}open{{end}}>
                   <summary>Редактировать вариант</summary>
                   {{if $detailsConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
-                  <form class="edit" method="post" action="/offers/{{.ID}}/edit">
+                  <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit">
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="version" value="{{if eq $.Form.DetailsID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
                     {{template "offer-fields" ($.EditFields .)}}
                     <button type="submit">Сохранить вариант</button>
                   </form>
-                  <form method="post" action="/offers/{{.ID}}/delete">
+                  <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/delete">
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="version" value="{{.Version}}">
                     <button class="remove" type="submit">Удалить вариант</button>
@@ -106,7 +110,7 @@
             {{end}}
           </ul>
         {{else}}
-          <p class="empty">Добавьте ноутбук, чтобы сравнить его цену с бюджетом.</p>
+          <p class="empty">Добавьте {{if $phone}}смартфон{{else}}ноутбук{{end}}, чтобы сравнить его цену с бюджетом.</p>
         {{end}}
       </section>
     </div>
@@ -121,7 +125,7 @@
 {{define "offer-fields"}}
           {{$firstError := .FirstError}}
           <label for="{{.Prefix}}-model">Модель</label>
-          <input id="{{.Prefix}}-model" name="title" value="{{.Title}}" placeholder="Например, HP Victus 15" required
+          <input id="{{.Prefix}}-model" name="title" value="{{.Title}}" required
             {{if eq $firstError "title"}}autofocus {{end}}{{if index .Errors "title"}}aria-invalid="true" aria-describedby="{{.Prefix}}-model-error"{{end}}>
           {{with index .Errors "title"}}<p class="error" id="{{$.Prefix}}-model-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-price">Цена</label>
