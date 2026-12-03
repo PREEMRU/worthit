@@ -161,24 +161,8 @@ func (s *Store) Load(ctx context.Context, hash [32]byte, now time.Time, category
 	if comparison.ID == 0 {
 		return comparison, tx.Commit()
 	}
-	rows, err := tx.QueryContext(ctx, `
-		SELECT id, title, price_kop, condition, version,
-		       coalesce(source_url, ''), extra_cost_kop, coalesce(extra_note, '')
-		FROM offers
-		WHERE comparison_id = ? ORDER BY id`, comparison.ID)
+	comparison.Offers, err = loadOffers(ctx, tx, comparison.ID, category)
 	if err != nil {
-		return Comparison{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var offer compare.Offer
-		if err := rows.Scan(&offer.ID, &offer.Title, &offer.Price, &offer.Condition, &offer.Version,
-			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote); err != nil {
-			return Comparison{}, err
-		}
-		comparison.Offers = append(comparison.Offers, offer)
-	}
-	if err := rows.Err(); err != nil {
 		return Comparison{}, err
 	}
 	return comparison, tx.Commit()
@@ -229,17 +213,21 @@ func (s *Store) SetBudget(ctx context.Context, hash [32]byte, now time.Time, cat
 func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, offer compare.Offer, key string) (int64, error) {
 	var id int64
 	err := s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
-		_, err := tx.ExecContext(ctx, `
+		err := tx.QueryRowContext(ctx, `
 			INSERT INTO offers(comparison_id, title, price_kop, condition, create_key, source_url, extra_cost_kop, extra_note)
 			VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, nullif(?, ''))
-			ON CONFLICT(comparison_id, create_key) DO NOTHING`,
+			ON CONFLICT(comparison_id, create_key) DO NOTHING RETURNING id`,
 			comparison.ID, offer.Title, offer.Price, offer.Condition, key,
-			offer.SourceURL, offer.ExtraCost, offer.ExtraNote)
+			offer.SourceURL, offer.ExtraCost, offer.ExtraNote).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return tx.QueryRowContext(ctx, `SELECT id FROM offers WHERE comparison_id = ? AND create_key = ?`,
+				comparison.ID, key).Scan(&id)
+		}
 		if err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT id FROM offers WHERE comparison_id = ? AND create_key = ?`,
-			comparison.ID, key).Scan(&id)
+		_, err = saveSpecs(ctx, tx, category, id, offer)
+		return err
 	})
 	if err != nil {
 		return 0, err
@@ -260,7 +248,11 @@ func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, cat
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrOffer
 		}
-		if err != nil || same {
+		if err != nil {
+			return err
+		}
+		specsChanged, err := saveSpecs(ctx, tx, category, offer.ID, offer)
+		if err != nil || (same && !specsChanged) {
 			return err
 		}
 		if version != offer.Version {

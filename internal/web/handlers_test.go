@@ -396,6 +396,141 @@ func TestCategoryIsolationAndLegacyForms(t *testing.T) {
 	request(t, first, "POST", site.URL+"/c/tablet/budget", laptopBudget, http.StatusNotFound)
 }
 
+func TestManualSpecificationsAndLegacyEdit(t *testing.T) {
+	const addPath, editPath, pricePath = "/c/laptop/offers", "/c/laptop/offers/1/edit", "/c/laptop/offers/1/price"
+	const laptopPage = "/c/laptop"
+	path := filepath.Join(t.TempDir(), "specifications.sqlite")
+	site, stop := openServer(t, path, false)
+	browser := site.browser(t)
+	page := request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	add := formFrom(t, page, addPath)
+	add.Set("title", "Ноутбук")
+	add.Set("price", "29000")
+	add.Set("condition", "used")
+	request(t, browser, "POST", site.URL+addPath, add, http.StatusSeeOther, laptopPage+"#offer-1")
+
+	page = request(t, browser, "GET", site.URL+laptopPage+"?specs=1", nil, http.StatusOK)
+	contains(t, page, "<details open>", `id="edit-1-specs" open`)
+	request(t, browser, "GET", site.URL+"/c/phone?specs=1", nil, http.StatusNotFound)
+	other := site.browser(t)
+	request(t, other, "GET", site.URL+laptopPage+"?specs=1", nil, http.StatusNotFound)
+	edit := formFrom(t, page, editPath)
+	edit.Set("condition", "used")
+	edit.Set("cpu", "  Ryzen 5  ")
+	edit.Set("gpu", "<Встроенная>")
+	edit.Set("ram_gb", "2048")
+	edit.Set("storage_gb", "131072")
+	edit.Set("screen_hundredths", "15,60")
+	edit.Set("refresh_hz", "1000")
+	edit.Set("weight_g", "99")
+	invalid := request(t, browser, "POST", site.URL+editPath, edit, http.StatusUnprocessableEntity)
+	contains(t, invalid, `id="edit-1-specs" open`, `class="spec-fields" open`,
+		`value="99" autofocus aria-invalid="true" aria-describedby="edit-1-weight_g-hint edit-1-weight_g-error"`, `value="  Ryzen 5  "`)
+	page = request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	if got := formFrom(t, page, editPath); got.Get("cpu") != "" || got.Get("version") != "1" {
+		t.Fatalf("invalid update changed the specification or version: %v", got)
+	}
+	edit.Set("weight_g", "100")
+	edit.Set("price", "28000")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, laptopPage+"#offer-1")
+	edit.Set("screen_hundredths", "15.6")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, laptopPage+"#offer-1")
+	edit.Set("ram_gb", "8")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusConflict)
+
+	stop()
+	restarted, _ := openServer(t, path, false)
+	browser.Transport = restarted
+	page = request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	contains(t, page, "<dd>Ryzen 5</dd>", "<dd>&lt;Встроенная&gt;</dd>", "<dd>2048 ГБ</dd>")
+	saved := formFrom(t, page, editPath)
+	for field, want := range map[string]string{
+		"version": "2", "price": "28 000", "screen_hundredths": "15,6", "weight_g": "100", "ram_gb": "2048",
+	} {
+		if got := saved.Get(field); got != want {
+			t.Errorf("%s after restart = %q, want %q", field, got, want)
+		}
+	}
+
+	// A tab opened before specifications shipped can edit the common fields.
+	legacy := url.Values{
+		"csrf": {saved.Get("csrf")}, "version": {saved.Get("version")},
+		"title": {"После старой правки"}, "condition": {"used"}, "price": {"28000"},
+	}
+	request(t, browser, "POST", site.URL+"/offers/1/edit", legacy, http.StatusSeeOther, laptopPage+"#offer-1")
+	legacy.Set("price", "0")
+	invalid = request(t, browser, "POST", site.URL+"/offers/1/edit", legacy, http.StatusUnprocessableEntity)
+	if got := formFrom(t, invalid, editPath).Get("cpu"); got != "Ryzen 5" {
+		t.Errorf("legacy validation lost saved specification: %q", got)
+	}
+	page = request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	price := formFrom(t, page, pricePath)
+	price.Set("price", "27000")
+	request(t, browser, "POST", site.URL+pricePath, price, http.StatusSeeOther, laptopPage+"#offer-1")
+	page = request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	saved = formFrom(t, page, editPath)
+	if saved.Get("cpu") != "Ryzen 5" || saved.Get("price") != "27 000" {
+		t.Fatal("quick price edit changed a saved specification or failed to update the price")
+	}
+	saved.Set("condition", "used")
+	saved.Set("cpu", "")
+	request(t, browser, "POST", site.URL+editPath, saved, http.StatusSeeOther, laptopPage+"#offer-1")
+	page = request(t, browser, "GET", site.URL+laptopPage, nil, http.StatusOK)
+	saved = formFrom(t, page, editPath)
+	if saved.Get("cpu") != "" || saved.Get("ram_gb") != "2048" || saved.Get("version") != "5" {
+		t.Fatalf("clearing CPU affected other data: %v", saved)
+	}
+}
+
+func TestPhoneSpecificationsDistinguishUnknownAndNo(t *testing.T) {
+	const phone, addPath, editPath = "/c/phone", "/c/phone/offers", "/c/phone/offers/1/edit"
+	site, _ := openServer(t, filepath.Join(t.TempDir(), "phone-specifications.sqlite"), false)
+	browser := site.browser(t)
+	page := request(t, browser, "GET", site.URL+phone, nil, http.StatusOK)
+	add := formFrom(t, page, addPath)
+	add.Set("title", "Смартфон")
+	add.Set("condition", "used")
+	add.Set("price", "34000")
+	add.Set("storage_gb", "16384")
+	add.Set("ram_gb", "128")
+	add.Set("screen_hundredths", "6.04")
+	add.Set("battery_mah", "50000")
+	add.Set("battery_health_pct", "0")
+	add.Set("esim", "0")
+	add.Set("os", "ios")
+	invalid := request(t, browser, "POST", site.URL+addPath, add, http.StatusUnprocessableEntity)
+	contains(t, invalid, `id="add-specs" open`, `value="0" autofocus aria-invalid="true" aria-describedby="add-battery_health_pct-hint add-battery_health_pct-error"`)
+	offerCount(t, invalid, 0)
+	add.Set("battery_health_pct", "")
+	request(t, browser, "POST", site.URL+addPath, add, http.StatusSeeOther, phone+"#offer-1")
+	add.Set("battery_health_pct", "99")
+	request(t, browser, "POST", site.URL+addPath, add, http.StatusSeeOther, phone+"#offer-1")
+	page = request(t, browser, "GET", site.URL+phone+"?specs=1", nil, http.StatusOK)
+	offerCount(t, page, 1)
+	contains(t, page, `<option value="0" selected>Нет</option>`, `<option value="ios" selected>iOS</option>`, "<dd>6,04″</dd>")
+	edit := formFrom(t, page, editPath)
+	if edit.Get("battery_health_pct") != "" {
+		t.Fatal("unknown battery health should stay empty")
+	}
+	edit.Set("condition", "used")
+	edit.Set("battery_health_pct", "86")
+	edit.Set("os", "ios")
+	edit.Set("esim", "0")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, phone+"#offer-1")
+	page = request(t, browser, "GET", site.URL+phone, nil, http.StatusOK)
+	contains(t, page, "<dd>86%</dd>")
+	edit = formFrom(t, page, editPath)
+	edit.Set("condition", "used")
+	edit.Set("os", "ios")
+	edit.Set("esim", "")
+	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, phone+"#offer-1")
+	page = request(t, browser, "GET", site.URL+phone, nil, http.StatusOK)
+	if strings.Contains(page, `<option value="0" selected>Нет</option>`) {
+		t.Fatal("cleared eSIM should be unknown")
+	}
+	contains(t, page, "<dd>86%</dd>", `<option value="ios" selected>iOS</option>`)
+}
+
 type testSite struct {
 	URL     string
 	handler http.Handler

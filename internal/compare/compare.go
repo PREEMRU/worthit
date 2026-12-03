@@ -30,6 +30,8 @@ type Offer struct {
 	ExtraCost *int64
 	ExtraNote string
 	Version   int64
+	Laptop    *LaptopSpecs
+	Phone     *PhoneSpecs
 }
 
 func ParseRubles(input string) (int64, bool) {

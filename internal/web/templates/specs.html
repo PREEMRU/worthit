@@ -1,0 +1,87 @@
+{{define "spec-fields"}}
+  <input type="hidden" name="specs_present" value="1">
+  <details class="spec-fields" id="{{.Prefix}}-specs" {{if .OpenSpecs}}open{{end}}>
+    <summary>Характеристики</summary>
+    {{if eq .Category "phone"}}
+      {{template "spec-input" (.SpecInput "storage_gb" "Встроенная память, ГБ" "numeric" "Без карты памяти. Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
+      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память, ГБ" "numeric" "Укажите объём физической памяти.")}}
+      {{template "spec-input" (.SpecInput "battery_health_pct" "Состояние аккумулятора, %" "numeric" "Введите значение, которое показывает смартфон.")}}
+      {{template "spec-input" (.SpecInput "screen_hundredths" "Диагональ, дюймы" "decimal" "")}}
+    {{else}}
+      {{template "spec-input" (.SpecInput "cpu" "Процессор" "text" "")}}
+      {{template "spec-input" (.SpecInput "gpu" "Видеокарта" "text" "Можно указать «Встроенная», если известен только тип.")}}
+      {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память, ГБ" "numeric" "")}}
+      {{template "spec-input" (.SpecInput "storage_gb" "Общий объём накопителей, ГБ" "numeric" "Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
+    {{end}}
+    <details class="spec-fields" {{if .OpenExtraSpecs}}open{{end}}>
+      <summary>Ещё характеристики</summary>
+      {{if eq .Category "phone"}}
+        {{with .SpecInput "os" "Операционная система" "" ""}}
+          <label for="{{.ID}}">{{.Label}}</label>
+          <select id="{{.ID}}" name="{{.Name}}"{{template "spec-attributes" .}}>
+            <option value="">Не указано</option>
+            <option value="android"{{if eq .Value "android"}} selected{{end}}>Android</option>
+            <option value="ios"{{if eq .Value "ios"}} selected{{end}}>iOS</option>
+            <option value="other"{{if eq .Value "other"}} selected{{end}}>Другая</option>
+            {{if .Error}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
+          </select>
+          {{template "spec-help" .}}
+        {{end}}
+        {{template "spec-input" (.SpecInput "battery_mah" "Ёмкость аккумулятора, мА·ч" "numeric" "Укажите ёмкость из спецификации модели.")}}
+      {{else}}
+        {{template "spec-input" (.SpecInput "screen_hundredths" "Диагональ, дюймы" "decimal" "")}}
+      {{end}}
+      {{template "spec-input" (.SpecInput "refresh_hz" "Частота экрана, Гц" "numeric" "")}}
+      {{if eq .Category "phone"}}
+        {{with .SpecInput "esim" "Поддержка eSIM" "" ""}}
+          <label for="{{.ID}}">{{.Label}}</label>
+          <select id="{{.ID}}" name="{{.Name}}"{{template "spec-attributes" .}}>
+            <option value="">Не указано</option>
+            <option value="1"{{if eq .Value "1"}} selected{{end}}>Да</option>
+            <option value="0"{{if eq .Value "0"}} selected{{end}}>Нет</option>
+            {{if .Error}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
+          </select>
+          {{template "spec-help" .}}
+        {{end}}
+      {{else}}
+        {{template "spec-input" (.SpecInput "weight_g" "Масса ноутбука, г" "numeric" "Без зарядного устройства.")}}
+      {{end}}
+    </details>
+  </details>
+{{end}}
+
+{{define "spec-input"}}
+  <label for="{{.ID}}">{{.Label}}</label>
+  <input id="{{.ID}}" name="{{.Name}}" inputmode="{{.Mode}}" value="{{.Value}}"{{template "spec-attributes" .}}>
+  {{template "spec-help" .}}
+{{end}}
+
+{{define "spec-attributes"}}{{if .Autofocus}} autofocus{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{if .Error}} {{end}}{{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}{{end}}
+
+{{define "spec-help"}}
+  {{if .Hint}}<p class="hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
+  {{if .Error}}<p class="error" id="{{.ID}}-error" role="alert">{{.Error}}</p>{{end}}
+{{end}}
+
+{{define "spec-summary"}}
+  {{with .Laptop}}
+    {{if or .CPU .GPU .RAMGB .StorageGB}}
+      <dl class="spec-summary">
+        {{with .CPU}}<dt>Процессор</dt><dd>{{.}}</dd>{{end}}
+        {{with .GPU}}<dt>Видеокарта</dt><dd>{{.}}</dd>{{end}}
+        {{with .RAMGB}}<dt>ОЗУ</dt><dd>{{.}} ГБ</dd>{{end}}
+        {{with .StorageGB}}<dt>Накопители</dt><dd>{{.}} ГБ</dd>{{end}}
+      </dl>
+    {{end}}
+  {{end}}
+  {{with .Phone}}
+    {{if or .StorageGB .RAMGB .BatteryHealthPct .ScreenHundredths}}
+      <dl class="spec-summary">
+        {{with .StorageGB}}<dt>Встроенная память</dt><dd>{{.}} ГБ</dd>{{end}}
+        {{with .RAMGB}}<dt>ОЗУ</dt><dd>{{.}} ГБ</dd>{{end}}
+        {{with .BatteryHealthPct}}<dt>Состояние аккумулятора</dt><dd>{{.}}%</dd>{{end}}
+        {{with .ScreenHundredths}}<dt>Диагональ</dt><dd>{{inches .}}″</dd>{{end}}
+      </dl>
+    {{end}}
+  {{end}}
+{{end}}

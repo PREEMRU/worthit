@@ -51,6 +51,14 @@ h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
 .seller-limit { margin-top: 6px; font-weight: 650; color: var(--green); }
 .offer details { margin-top: 12px; border-top: 1px solid var(--line); }
 .offer summary { padding: 10px 0; cursor: pointer; color: var(--green); }
+.add-panel > summary { cursor: pointer; padding: 6px 0 12px; color: var(--green); }
+.add-panel > summary h2 { display: inline; }
+.spec-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; margin: 12px 0 0; font-size: .9rem; }
+.spec-summary dt, .spec-summary dd { margin: 0; overflow-wrap: anywhere; }
+.spec-summary dt { color: var(--ink-muted); }
+.spec-fields { margin-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: 15px; }
+.spec-fields > summary { padding: 10px 0; cursor: pointer; color: var(--green); }
+.spec-fields > label { margin: 10px 0 4px; }
 button.remove { background: #fff; color: var(--error); border-color: var(--error); }
 button.remove:hover { background: #fbedea; }
 
@@ -58,10 +66,10 @@ label, legend { display: block; font-size: .9rem; font-weight: 650; }
 .inline { margin-top: 4px; }
 .money { position: relative; flex: 1; min-width: 0; }
 .money span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--ink-muted); }
-input:not([type="radio"]):not([type="hidden"]), button { font: inherit; border-radius: 8px; padding: 8px 11px; min-height: 43px; }
-input:not([type="radio"]):not([type="hidden"]) { width: 100%; color: inherit; border: 1px solid #aeb9af; background: #fff; }
+input:not([type="radio"]):not([type="hidden"]), select, button { font: inherit; border-radius: 8px; padding: 8px 11px; min-height: 43px; }
+input:not([type="radio"]):not([type="hidden"]), select { width: 100%; color: inherit; border: 1px solid #aeb9af; background: #fff; }
 .money input:not([type="radio"]):not([type="hidden"]) { padding-right: 32px; }
-input[name][aria-invalid="true"] { border-color: var(--error); }
+[aria-invalid="true"] { border-color: var(--error); }
 button { border: 1px solid var(--green); color: #fff; background: var(--green); cursor: pointer; }
 button:hover { background: #193e2c; }
 button.secondary { background: #fff; color: var(--green); }

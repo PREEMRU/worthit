@@ -36,13 +36,15 @@
     </section>
     <div class="workspace">
       <section aria-labelledby="add-heading">
-        <h2 id="add-heading">Добавить {{if $phone}}смартфон{{else}}ноутбук{{end}}</h2>
-        <form class="add" method="post" action="{{.CategoryPath}}/offers">
-          <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <input type="hidden" name="create_key" value="{{.NewKey}}">
-          {{template "offer-fields" .AddFields}}
-          <button type="submit">Добавить в сравнение</button>
-        </form>
+        <details class="add-panel" {{if .Form.CreateKey}}open{{end}}>
+          <summary><h2 id="add-heading">Добавить {{if $phone}}смартфон{{else}}ноутбук{{end}}</h2></summary>
+          <form class="add" method="post" action="{{.CategoryPath}}/offers">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="create_key" value="{{.NewKey}}">
+            {{template "offer-fields" .AddFields}}
+            <button type="submit">Добавить в сравнение</button>
+          </form>
+        </details>
       </section>
       <section aria-labelledby="offers-heading">
         <h2 id="offers-heading">Мои варианты</h2>
@@ -74,6 +76,7 @@
                     {{else}}<p class="status over">Доплаты исчерпывают бюджет.</p>{{end}}
                   {{end}}
                 {{end}}
+                {{template "spec-summary" .}}
                 <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/price">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="version" value="{{if eq $.Form.EditID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
@@ -90,9 +93,10 @@
                   {{if eq $.Form.EditID .ID}}<p class="error" id="price-error-{{.ID}}" role="alert">{{index $.Form.Errors "price"}}</p>{{end}}
                   {{if and (eq $.Form.ConflictTarget "price") (eq $.Form.ConflictID .ID)}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                 </form>
+                <a class="source" href="{{$.CategoryPath}}?specs={{.ID}}#edit-{{.ID}}-specs">Дополнить характеристики</a>
                 {{$detailsConflict := and (eq $.Form.ConflictTarget "details") (eq $.Form.ConflictID .ID)}}
-                <details {{if or (eq $.Form.DetailsID .ID) $detailsConflict}}open{{end}}>
-                  <summary>Редактировать вариант</summary>
+                <details {{if or (eq $.Form.DetailsID .ID) (eq $.Form.SpecsID .ID) $detailsConflict}}open{{end}}>
+                  <summary>Изменить вариант</summary>
                   {{if $detailsConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                   <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit">
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -160,4 +164,5 @@
           <input id="{{.Prefix}}-extra-note" name="extra_note" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
             {{if eq $firstError "extraNote"}}autofocus {{end}}{{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
           {{with index .Errors "extraNote"}}<p class="error" id="{{$.Prefix}}-note-error" role="alert">{{.}}</p>{{end}}
+          {{template "spec-fields" .}}
 {{end}}

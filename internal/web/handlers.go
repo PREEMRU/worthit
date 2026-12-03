@@ -18,13 +18,14 @@ import (
 	"worthbuying/internal/store"
 )
 
-//go:embed templates/compare.html static/style.css
+//go:embed templates/*.html static/style.css
 var assets embed.FS
 
 var pageTemplate = template.Must(template.New("compare.html").Funcs(template.FuncMap{
 	"rubles": compare.Rubles,
 	"status": compare.BudgetStatus,
-}).ParseFS(assets, "templates/compare.html"))
+	"inches": compare.ScreenInches,
+}).ParseFS(assets, "templates/*.html"))
 
 const (
 	cookieName = "worth_buying"
@@ -42,12 +43,22 @@ type app struct {
 type offerFields struct {
 	Prefix, Title, Price, Condition, SourceURL, ExtraCost, ExtraNote string
 	Errors                                                           map[string]string
+	Category                                                         compare.Category
+	SpecValues                                                       map[string]string
+	ExpandSpecs                                                      bool
 }
 
 func (f offerFields) FirstError() string {
 	for _, field := range []string{"title", "offerPrice", "condition", "sourceURL", "extraCost", "extraNote"} {
 		if f.Errors[field] != "" {
 			return field
+		}
+	}
+	for _, group := range specGroups(f.Category) {
+		for _, field := range group {
+			if f.Errors[field] != "" {
+				return field
+			}
 		}
 	}
 	return ""
@@ -57,6 +68,7 @@ type form struct {
 	offerFields
 	Budget, CreateKey, EditPrice, Version string
 	EditID, DetailsID                     int64
+	SpecsID                               int64
 	ConflictTarget, ConflictMessage       string
 	ConflictID                            int64
 }
@@ -76,17 +88,23 @@ func (p page) AddFields() offerFields {
 	if p.Form.CreateKey != "" {
 		return p.Form.offerFields
 	}
-	return offerFields{Prefix: "add"}
+	return offerFields{Prefix: "add", Category: p.Category}
 }
 
 func (p page) EditFields(offer compare.Offer) offerFields {
 	if p.Form.DetailsID == offer.ID {
-		return p.Form.offerFields
+		fields := p.Form.offerFields
+		if fields.SpecValues == nil {
+			fields.SpecValues = savedSpecValues(offer)
+		}
+		return fields
 	}
 	fields := offerFields{
 		Prefix: "edit-" + strconv.FormatInt(offer.ID, 10), Title: offer.Title,
 		Price: compare.Rubles(offer.Price), Condition: offer.Condition,
 		SourceURL: offer.SourceURL, ExtraNote: offer.ExtraNote,
+		Category: p.Category, SpecValues: savedSpecValues(offer),
+		ExpandSpecs: p.Form.SpecsID == offer.ID,
 	}
 	if offer.ExtraCost != nil {
 		fields.ExtraCost = compare.Rubles(*offer.ExtraCost)
@@ -195,6 +213,15 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	var input form
+	if raw := r.URL.Query().Get("specs"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			http.NotFound(w, r)
+			return
+		}
+		input.SpecsID = id
+	}
 	key := sessionKey(r)
 	var comparison store.Comparison
 	err := store.ErrSession
@@ -202,6 +229,10 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		comparison, err = a.store.Load(r.Context(), ownerHash(key), now, category)
 	}
 	if errors.Is(err, store.ErrSession) {
+		if input.SpecsID != 0 {
+			http.NotFound(w, r)
+			return
+		}
 		key = randomKey(32)
 		err = a.store.Create(r.Context(), ownerHash(key), now)
 		if err == nil {
@@ -213,7 +244,11 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, http.StatusOK, category, comparison, key, form{})
+	if input.SpecsID != 0 && !containsOffer(comparison, input.SpecsID) {
+		http.NotFound(w, r)
+		return
+	}
+	render(w, http.StatusOK, category, comparison, key, input)
 }
 
 func (a *app) post(operation action) http.HandlerFunc {
@@ -273,6 +308,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 		}
 		switch operation {
 		case addOffer, editOffer:
+			input.Category = category
 			input.Prefix = "add"
 			if operation == editOffer {
 				input.Prefix = "edit-" + strconv.FormatInt(id, 10)
@@ -281,6 +317,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 			input.Title, input.Price, input.Condition = value("title"), value("price"), value("condition")
 			input.SourceURL, input.ExtraCost, input.ExtraNote = value("source_url"), value("extra_cost"), value("extra_note")
 			offer = parseOffer(input.offerFields)
+			input.readSpecs(r.PostForm, &offer)
 			offer.ID, offer.Version = id, version
 		case setBudget, setPrice:
 			field := "budget"
@@ -381,20 +418,20 @@ func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now t
 		handlePostError(w, r, err)
 		return
 	}
-	if id != 0 {
-		found := false
-		for _, offer := range comparison.Offers {
-			if offer.ID == id {
-				found = true
-				break
-			}
-		}
-		if !found {
-			http.NotFound(w, r)
-			return
-		}
+	if id != 0 && !containsOffer(comparison, id) {
+		http.NotFound(w, r)
+		return
 	}
 	render(w, status, category, comparison, key, input)
+}
+
+func containsOffer(comparison store.Comparison, id int64) bool {
+	for _, offer := range comparison.Offers {
+		if offer.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func handlePostError(w http.ResponseWriter, r *http.Request, err error) {
