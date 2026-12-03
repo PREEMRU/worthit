@@ -25,11 +25,13 @@
           <th scope="col">
             <span class="pair-letter">А</span> {{.A.Title}}
             <span class="pair-condition">{{if eq .A.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+            {{if or .A.NegotiationStatus .B.NegotiationStatus}}<span class="pair-condition">{{.A.NegotiationStatus.Label}}</span>{{end}}
             {{template "minimum-status" .Minimum.A}}
           </th>
           <th scope="col">
             <span class="pair-letter">Б</span> {{.B.Title}}
             <span class="pair-condition">{{if eq .B.Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+            {{if or .A.NegotiationStatus .B.NegotiationStatus}}<span class="pair-condition">{{.B.NegotiationStatus.Label}}</span>{{end}}
             {{template "minimum-status" .Minimum.B}}
           </th>
         </tr>

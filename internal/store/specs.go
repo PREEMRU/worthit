@@ -9,7 +9,7 @@ import (
 
 func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category compare.Category) ([]compare.Offer, error) {
 	const common = `SELECT offers.id, title, price_kop, condition, version,
-		coalesce(source_url, ''), extra_cost_kop, coalesce(extra_note, ''), `
+		coalesce(source_url, ''), extra_cost_kop, coalesce(extra_note, ''), negotiation_status, `
 	const list = ` WHERE comparison_id = ? ORDER BY offers.id`
 	query := common + `coalesce(cpu, ''), coalesce(gpu, ''), ram_gb, storage_gb, screen_hundredths, refresh_hz, weight_g
 		FROM offers LEFT JOIN laptop_specs ON offer_id = offers.id` + list
@@ -28,7 +28,7 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 		var laptop compare.LaptopSpecs
 		var phone compare.PhoneSpecs
 		fields := []any{&offer.ID, &offer.Title, &offer.Price, &offer.Condition, &offer.Version,
-			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote}
+			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote, &offer.NegotiationStatus}
 		if category == compare.Phone {
 			fields = append(fields, &phone.StorageGB, &phone.RAMGB, &phone.BatteryHealthPct, &phone.ScreenHundredths,
 				&phone.OS, &phone.BatteryMAh, &phone.RefreshHz, &phone.ESIM)

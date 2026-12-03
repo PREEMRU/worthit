@@ -24,10 +24,11 @@ import (
 var assets embed.FS
 
 var pageTemplate = template.Must(template.New("compare.html").Funcs(template.FuncMap{
-	"rubles":         compare.Rubles,
-	"status":         compare.BudgetStatus,
-	"inches":         compare.ScreenInches,
-	"sellerQuestion": compare.SellerQuestion,
+	"negotiationOptions": compare.NegotiationOptions,
+	"rubles":             compare.Rubles,
+	"status":             compare.BudgetStatus,
+	"inches":             compare.ScreenInches,
+	"sellerQuestion":     compare.SellerQuestion,
 }).ParseFS(assets, "templates/*.html"))
 
 const (
@@ -80,6 +81,7 @@ type form struct {
 	ImportURL, ImportText, ImportMessage, ImportDescription string
 	ImportFailed                                            bool
 	ImportPhotoURLs                                         []string
+	NegotiationID                                           int64
 }
 
 type page struct {
@@ -127,6 +129,7 @@ const (
 	setBudget action = iota
 	addOffer
 	setPrice
+	setNegotiationStatus
 	editOffer
 	deleteOffer
 )
@@ -143,6 +146,7 @@ func newHandler(db *store.Store, secureCookie bool, importer func(context.Contex
 	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/import", a.importOffer)
+	mux.HandleFunc("POST /c/{category}/offers/{id}/negotiation", a.post(setNegotiationStatus))
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
 	mux.Handle("GET /static/seller-question.js", http.FileServerFS(assets))
 	for _, route := range []struct {
@@ -301,6 +305,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 		var input form
 		var amount, version int64
 		var offer compare.Offer
+		var negotiation compare.NegotiationStatus
 		var id int64
 		value := r.PostForm.Get
 		input.Errors = make(map[string]string)
@@ -341,6 +346,12 @@ func (a *app) post(operation action) http.HandlerFunc {
 			offer = parseOffer(input.offerFields)
 			input.readSpecs(r.PostForm, &offer)
 			offer.ID, offer.Version = id, version
+		case setNegotiationStatus:
+			negotiation = compare.NegotiationStatus(value("negotiation_status"))
+			if !r.PostForm.Has("negotiation_status") || negotiation.Label() == "" {
+				input.NegotiationID = id
+				input.Errors["negotiation_status"] = "Выберите статус переговоров из списка."
+			}
 		case setBudget, setPrice:
 			field := "budget"
 			if operation == setPrice {
@@ -368,6 +379,8 @@ func (a *app) post(operation action) http.HandlerFunc {
 			id, err = a.store.AddOffer(r.Context(), hash, now, category, offer, input.CreateKey)
 		case setPrice:
 			err = a.store.SetPrice(r.Context(), hash, now, category, id, amount, version)
+		case setNegotiationStatus:
+			err = a.store.SetNegotiationStatus(r.Context(), hash, now, category, id, negotiation, version)
 		case editOffer:
 			err = a.store.EditOffer(r.Context(), hash, now, category, offer)
 		case deleteOffer:
@@ -378,7 +391,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 			a.issueCookie(w, r, key, now)
 			destination := categoryPath(category)
 			switch operation {
-			case addOffer, setPrice, editOffer:
+			case addOffer, setPrice, editOffer, setNegotiationStatus:
 				destination += "#offer-" + strconv.FormatInt(id, 10)
 			case deleteOffer:
 				destination += "#offers-heading"
@@ -394,6 +407,9 @@ func (a *app) post(operation action) http.HandlerFunc {
 				conflict.ConflictTarget = "budget"
 			case setPrice:
 				conflict.ConflictTarget = "price"
+			case setNegotiationStatus:
+				conflict.ConflictTarget = "negotiation"
+				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Проверьте текущий статус и повторите действие."
 			case editOffer, deleteOffer:
 				conflict.ConflictTarget = "details"
 				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Проверьте сохранённые данные и повторите действие."

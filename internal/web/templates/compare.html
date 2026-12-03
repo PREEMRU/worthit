@@ -123,6 +123,21 @@
                 {{end}}
                 {{template "spec-summary" .}}
                 {{template "seller-question" (sellerQuestion $.Category .)}}
+                {{$negotiationConflict := and (eq $.Form.ConflictTarget "negotiation") (eq $.Form.ConflictID .ID)}}
+                <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/negotiation">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="version" value="{{.Version}}">
+                  <label for="negotiation-{{.ID}}">Статус переговоров</label>
+                  <div class="inline negotiation">
+                    {{$selected := .NegotiationStatus}}
+                    <select id="negotiation-{{.ID}}" name="negotiation_status"{{if eq $.Form.NegotiationID .ID}} autofocus aria-invalid="true" aria-describedby="negotiation-error-{{.ID}}"{{end}}>
+                      {{range negotiationOptions}}<option value="{{.Value}}"{{if eq .Value $selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                    </select>
+                    <button class="secondary" type="submit" aria-label="Сохранить статус переговоров для {{.Title}}">Сохранить</button>
+                  </div>
+                  {{if eq $.Form.NegotiationID .ID}}<p class="error" id="negotiation-error-{{.ID}}" role="alert">{{index $.Form.Errors "negotiation_status"}}</p>{{end}}
+                  {{if $negotiationConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
+                </form>
                 <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/price">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <input type="hidden" name="version" value="{{if eq $.Form.EditID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">

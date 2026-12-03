@@ -138,3 +138,5 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
   .listing-import .inline { flex-direction: column; align-items: stretch; }
   .listing-import .inline input { flex: auto; }
 }
+
+.negotiation select { flex: 1 1 auto; min-width: 0; }

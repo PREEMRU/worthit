@@ -22,16 +22,17 @@ const (
 )
 
 type Offer struct {
-	ID        int64
-	Title     string
-	Price     int64
-	Condition string
-	SourceURL string
-	ExtraCost *int64
-	ExtraNote string
-	Version   int64
-	Laptop    *LaptopSpecs
-	Phone     *PhoneSpecs
+	ID                int64
+	Title             string
+	Price             int64
+	Condition         string
+	SourceURL         string
+	ExtraCost         *int64
+	ExtraNote         string
+	Version           int64
+	Laptop            *LaptopSpecs
+	Phone             *PhoneSpecs
+	NegotiationStatus NegotiationStatus
 }
 
 func ParseRubles(input string) (int64, bool) {
