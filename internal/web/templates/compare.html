@@ -39,6 +39,34 @@
       <section aria-labelledby="add-heading">
         <details class="add-panel" {{if .Form.CreateKey}}open{{end}}>
           <summary><h2 id="add-heading">Добавить {{if $phone}}смартфон{{else}}ноутбук{{end}}</h2></summary>
+          <form class="listing-import" method="post" action="{{.CategoryPath}}/import">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <label for="listing-url">Ссылка на объявление</label>
+            <div class="inline">
+              <input id="listing-url" type="url" name="listing_url" maxlength="2048" placeholder="https://…" value="{{.Form.ImportURL}}">
+              <button class="secondary" type="submit" name="method" value="url">Заполнить по объявлению</button>
+            </div>
+            {{if .Form.ImportMessage}}
+              <p class="{{if .Form.ImportFailed}}notice{{else}}hint{{end}}" role="{{if .Form.ImportFailed}}alert{{else}}status{{end}}">{{.Form.ImportMessage}}</p>
+            {{end}}
+            <details {{if or .Form.ImportFailed .Form.ImportText}}open{{end}}>
+              <summary>Вставить текст объявления</summary>
+              <label for="listing-text" class="hint">Скопируйте заголовок, цену, состояние, характеристики и описание</label>
+              <textarea id="listing-text" name="listing_text" rows="5" maxlength="12000">{{.Form.ImportText}}</textarea>
+              <button class="secondary" type="submit" name="method" value="text">Заполнить из текста</button>
+            </details>
+          </form>
+          {{if or .Form.ImportDescription .Form.ImportPhotoURLs}}
+            <details class="listing-description">
+              <summary>Описание и фото из объявления</summary>
+              {{with .Form.ImportDescription}}<p>{{.}}</p>{{end}}
+              {{with .Form.ImportPhotoURLs}}
+                <ol aria-label="Фото из объявления">
+                  {{range .}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">Открыть фото</a></li>{{end}}
+                </ol>
+              {{end}}
+            </details>
+          {{end}}
           <form class="add" method="post" action="{{.CategoryPath}}/offers">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <input type="hidden" name="create_key" value="{{.NewKey}}">

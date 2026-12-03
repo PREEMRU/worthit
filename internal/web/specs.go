@@ -154,7 +154,7 @@ func (f offerFields) OpenSpecs() bool {
 
 func (f offerFields) OpenExtraSpecs() bool {
 	for _, name := range specGroups(f.Category)[1] {
-		if f.Errors[name] != "" {
+		if f.Errors[name] != "" || (f.ExpandSpecs && f.SpecValues[name] != "") {
 			return true
 		}
 	}

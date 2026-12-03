@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"worthbuying/internal/compare"
+	"worthbuying/internal/listing"
 	"worthbuying/internal/store"
 )
 
@@ -37,8 +39,9 @@ const (
 )
 
 type app struct {
-	store        *store.Store
-	secureCookie bool
+	store         *store.Store
+	secureCookie  bool
+	importListing func(context.Context, string) (listing.Draft, error)
 }
 
 type offerFields struct {
@@ -67,13 +70,16 @@ func (f offerFields) FirstError() string {
 
 type form struct {
 	offerFields
-	Budget, CreateKey, EditPrice, Version string
-	EditID, DetailsID                     int64
-	SpecsID                               int64
-	ConflictTarget, ConflictMessage       string
-	ConflictID                            int64
-	PairChoice                            map[int64]bool
-	PairError                             bool
+	Budget, CreateKey, EditPrice, Version                   string
+	EditID, DetailsID                                       int64
+	SpecsID                                                 int64
+	ConflictTarget, ConflictMessage                         string
+	ConflictID                                              int64
+	PairChoice                                              map[int64]bool
+	PairError                                               bool
+	ImportURL, ImportText, ImportMessage, ImportDescription string
+	ImportFailed                                            bool
+	ImportPhotoURLs                                         []string
 }
 
 type page struct {
@@ -126,12 +132,17 @@ const (
 )
 
 func New(db *store.Store, secureCookie bool) http.Handler {
-	a := &app{store: db, secureCookie: secureCookie}
+	return newHandler(db, secureCookie, listing.NewClient().Fetch)
+}
+
+func newHandler(db *store.Store, secureCookie bool, importer func(context.Context, string) (listing.Draft, error)) http.Handler {
+	a := &app{store: db, secureCookie: secureCookie, importListing: importer}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
 	mux.HandleFunc("GET /c/{category}", a.index)
 	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/compare", a.comparePair)
+	mux.HandleFunc("POST /c/{category}/import", a.importOffer)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
 	mux.Handle("GET /static/seller-question.js", http.FileServerFS(assets))
 	for _, route := range []struct {

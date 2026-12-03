@@ -125,3 +125,16 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
   main { padding: 26px 15px; }
   .workspace { grid-template-columns: 1fr; }
 }
+
+.listing-import { margin-bottom: 16px; }
+.listing-import > label { display: block; margin-bottom: 4px; }
+.listing-import .inline input { flex: 1 1 12rem; min-width: 0; }
+.listing-import details { margin-top: 8px; }
+.listing-import details > label { display: block; margin-top: 6px; }
+.listing-import textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid #aeb9af; border-radius: 8px; resize: vertical; }
+.listing-description { margin-bottom: 16px; }
+.listing-description p { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .listing-import .inline { flex-direction: column; align-items: stretch; }
+  .listing-import .inline input { flex: auto; }
+}
