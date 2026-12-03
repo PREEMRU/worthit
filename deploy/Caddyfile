@@ -1,3 +1,9 @@
 worthit.ru {
+	@maintenance file {
+		root /var/lib/worth-buying-maintenance
+		try_files /active
+	}
+	header @maintenance Cache-Control "no-store"
+	respond @maintenance "Технические работы. Попробуйте чуть позже." 503
 	reverse_proxy 127.0.0.1:8080
 }
