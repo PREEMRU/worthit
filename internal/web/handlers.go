@@ -57,12 +57,14 @@ type form struct {
 	offerFields
 	Budget, CreateKey, EditPrice, Version string
 	EditID, DetailsID                     int64
+	ConflictTarget, ConflictMessage       string
+	ConflictID                            int64
 }
 
 type page struct {
 	store.Comparison
-	CSRF, NewKey, Message string
-	Form                  form
+	CSRF, NewKey string
+	Form         form
 }
 
 func (p page) AddFields() offerFields {
@@ -175,7 +177,7 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	render(w, http.StatusOK, comparison, key, form{}, "")
+	render(w, http.StatusOK, comparison, key, form{})
 }
 
 func (a *app) post(operation action) http.HandlerFunc {
@@ -255,7 +257,7 @@ func (a *app) post(operation action) http.HandlerFunc {
 		}
 
 		if len(input.Errors) > 0 {
-			a.rerender(w, r, key, now, id, http.StatusUnprocessableEntity, input, "")
+			a.rerender(w, r, key, now, id, http.StatusUnprocessableEntity, input)
 			return
 		}
 		var err error
@@ -283,12 +285,20 @@ func (a *app) post(operation action) http.HandlerFunc {
 			}
 			http.Redirect(w, r, destination, http.StatusSeeOther)
 		case errors.Is(err, store.ErrStale):
-			message := "Сумма уже изменилась в другой вкладке. Проверьте сохранённое значение и повторите правку."
-			if operation == editOffer || operation == deleteOffer {
-				message = "Вариант уже изменился в другой вкладке. Проверьте сохранённые данные и повторите действие."
+			conflict := form{
+				ConflictID:      id,
+				ConflictMessage: "Сумма уже изменилась в другой вкладке. Проверьте сохранённое значение и повторите правку.",
 			}
-			a.rerender(w, r, key, now, id, http.StatusConflict, form{},
-				message)
+			switch operation {
+			case setBudget:
+				conflict.ConflictTarget = "budget"
+			case setPrice:
+				conflict.ConflictTarget = "price"
+			case editOffer, deleteOffer:
+				conflict.ConflictTarget = "details"
+				conflict.ConflictMessage = "Вариант уже изменился в другой вкладке. Проверьте сохранённые данные и повторите действие."
+			}
+			a.rerender(w, r, key, now, id, http.StatusConflict, conflict)
 		default:
 			handlePostError(w, r, err)
 		}
@@ -324,7 +334,7 @@ func parseOffer(input offerFields) compare.Offer {
 		SourceURL: sourceURL, ExtraCost: extraCost, ExtraNote: extraNote}
 }
 
-func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now time.Time, id int64, status int, input form, message string) {
+func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now time.Time, id int64, status int, input form) {
 	comparison, err := a.store.Load(r.Context(), ownerHash(key), now)
 	if err != nil {
 		handlePostError(w, r, err)
@@ -343,7 +353,7 @@ func (a *app) rerender(w http.ResponseWriter, r *http.Request, key string, now t
 			return
 		}
 	}
-	render(w, status, comparison, key, input, message)
+	render(w, status, comparison, key, input)
 }
 
 func handlePostError(w http.ResponseWriter, r *http.Request, err error) {
@@ -362,13 +372,13 @@ func fail(w http.ResponseWriter, err error) {
 	http.Error(w, "Не удалось обработать запрос. Попробуйте ещё раз.", http.StatusInternalServerError)
 }
 
-func render(w http.ResponseWriter, status int, comparison store.Comparison, key string, input form, message string) {
+func render(w http.ResponseWriter, status int, comparison store.Comparison, key string, input form) {
 	addKey := input.CreateKey
 	if addKey == "" {
 		addKey = randomKey(16)
 	}
 	var output bytes.Buffer
-	data := page{Comparison: comparison, CSRF: csrfToken(key), NewKey: addKey, Form: input, Message: message}
+	data := page{Comparison: comparison, CSRF: csrfToken(key), NewKey: addKey, Form: input}
 	if err := pageTemplate.Execute(&output, data); err != nil {
 		fail(w, err)
 		return

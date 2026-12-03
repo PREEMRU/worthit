@@ -42,7 +42,7 @@ h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
 .notice { margin-top: 16px; }
 .empty { border-style: dashed; color: var(--ink-muted); }
 .muted { margin-bottom: 10px; color: var(--ink-muted); }
-.hint { margin-top: 5px; font-size: .88rem; color: var(--ink-muted); }
+.hint { margin-top: 5px; font-size: .88rem; color: var(--ink-muted); overflow-wrap: anywhere; }
 .source { display: inline-block; margin-top: 6px; color: var(--green); }
 .total { margin-top: 8px; font-size: 1.15rem; font-weight: 700; }
 .seller-limit { margin-top: 6px; font-weight: 650; color: var(--green); }

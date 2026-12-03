@@ -12,7 +12,6 @@
       <h1>Стоит брать?</h1>
       <p>Сравнение новых и б/у ноутбуков по бюджету</p>
     </header>
-    {{if .Message}}<p class="notice" role="alert">{{.Message}}</p>{{end}}
     <section class="budget" aria-labelledby="budget-label">
       <form method="post" action="/budget">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -28,6 +27,7 @@
           <button type="submit">Сохранить</button>
         </div>
         {{with index .Form.Errors "budget"}}<p class="error" id="budget-error" role="alert">{{.}}</p>{{end}}
+        {{if eq .Form.ConflictTarget "budget"}}{{template "conflict-notice" .Form.ConflictMessage}}{{end}}
       </form>
     </section>
     <div class="workspace">
@@ -84,9 +84,12 @@
                     <button class="secondary" type="submit">Сохранить</button>
                   </div>
                   {{if eq $.Form.EditID .ID}}<p class="error" id="price-error-{{.ID}}" role="alert">{{index $.Form.Errors "price"}}</p>{{end}}
+                  {{if and (eq $.Form.ConflictTarget "price") (eq $.Form.ConflictID .ID)}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                 </form>
-                <details {{if eq $.Form.DetailsID .ID}}open{{end}}>
+                {{$detailsConflict := and (eq $.Form.ConflictTarget "details") (eq $.Form.ConflictID .ID)}}
+                <details {{if or (eq $.Form.DetailsID .ID) $detailsConflict}}open{{end}}>
                   <summary>Редактировать вариант</summary>
+                  {{if $detailsConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                   <form class="edit" method="post" action="/offers/{{.ID}}/edit">
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="version" value="{{if eq $.Form.DetailsID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
@@ -110,6 +113,10 @@
   </main>
 </body>
 </html>
+
+{{define "conflict-notice"}}
+  <p class="notice" role="alert" tabindex="-1" autofocus>{{.}}</p>
+{{end}}
 
 {{define "offer-fields"}}
           {{$firstError := .FirstError}}

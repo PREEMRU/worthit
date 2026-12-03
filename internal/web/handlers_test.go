@@ -62,7 +62,10 @@ func TestComparisonFlow(t *testing.T) {
 
 	edit.Set("price", "28 000")
 	conflict := request(t, first, "POST", server.URL+pricePath, edit, http.StatusConflict)
-	contains(t, conflict, "в другой вкладке", `value="29 000"`)
+	contains(t, conflict, "в другой вкладке", `class="notice" role="alert" tabindex="-1" autofocus`)
+	if got := formFrom(t, conflict, pricePath); got.Get("price") != "29 000" || got.Get("version") == edit.Get("version") {
+		t.Fatal("the conflict response did not restore the current price and version")
+	}
 	invalid := formFrom(t, page, pricePath)
 	invalid.Set("price", "0")
 	message := request(t, first, "POST", server.URL+pricePath, invalid, http.StatusUnprocessableEntity)
@@ -75,7 +78,11 @@ func TestComparisonFlow(t *testing.T) {
 	budget.Set("budget", "31 000")
 	request(t, first, "POST", server.URL+"/budget", budget, http.StatusSeeOther)
 	staleBudget.Set("budget", "32 000")
-	request(t, first, "POST", server.URL+"/budget", staleBudget, http.StatusConflict)
+	conflict = request(t, first, "POST", server.URL+"/budget", staleBudget, http.StatusConflict)
+	contains(t, conflict, `class="notice" role="alert" tabindex="-1" autofocus`)
+	if got := formFrom(t, conflict, "/budget").Get("budget"); got != "31 000" {
+		t.Fatalf("budget after conflict = %q, want current budget of 31 000", got)
+	}
 	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
 	contains(t, page, "Ниже бюджета на 1 000 ₽", "Ниже бюджета на 2 000 ₽")
 
@@ -240,7 +247,8 @@ func TestPurchaseDecision(t *testing.T) {
 	edit.Set("title", "HP Victus 15 обновлённый")
 	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
 	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/#offer-1")
-	request(t, browser, "POST", site.URL+deletePath, oldDelete, http.StatusConflict)
+	conflict := request(t, browser, "POST", site.URL+deletePath, oldDelete, http.StatusConflict)
+	contains(t, conflict, "<details open>", `class="notice" role="alert" tabindex="-1" autofocus`, "Вариант уже изменился")
 
 	stop()
 	site, _ = openServer(t, path, false)
