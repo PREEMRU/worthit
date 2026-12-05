@@ -10,7 +10,7 @@
   <main class="pair-page">
     <a class="source" href="/">Вернуться к подборкам</a>
     <h1>Перенос подборок</h1>
-    <p>Обе подборки откроются на новом устройстве. После подтверждения доступ из прежнего браузера завершится.</p>
+    <p>Все подборки откроются на новом устройстве. После подтверждения доступ из прежнего браузера завершится.</p>
     {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
     <form class="issued-link" method="post" action="{{if .Redeem}}{{.Redeem}}{{else}}/transfer{{end}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

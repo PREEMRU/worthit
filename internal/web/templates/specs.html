@@ -13,6 +13,14 @@
       {{template "spec-input" (.SpecInput "ram_gb" "Оперативная память (ОЗУ), ГБ" "numeric" "")}}
       {{template "spec-input" (.SpecInput "storage_gb" "Общий объём накопителей, ГБ" "numeric" "Если в объявлении указано 1 ТБ, введите 1000 ГБ.")}}
     {{end}}
+    {{if eq .Category "pc"}}
+      {{template "spec-input" (.SpecInput "ram_model" "Модель ОЗУ" "text" "")}}
+      {{template "spec-input" (.SpecInput "storage_model" "Модель накопителя" "text" "")}}
+      {{template "spec-input" (.SpecInput "motherboard" "Материнская плата" "text" "")}}
+      {{template "spec-input" (.SpecInput "psu" "Блок питания" "text" "")}}
+      {{template "spec-input" (.SpecInput "pc_case" "Корпус" "text" "")}}
+      {{template "spec-input" (.SpecInput "cooler" "Охлаждение" "text" "")}}
+    {{else}}
     <details class="spec-fields" {{if .OpenExtraSpecs}}open{{end}}>
       <summary>Ещё характеристики</summary>
       {{if eq .Category "phone"}}
@@ -47,6 +55,7 @@
         {{template "spec-input" (.SpecInput "weight_g" "Масса ноутбука, г" "numeric" "Без зарядного устройства.")}}
       {{end}}
     </details>
+    {{end}}
   </details>
 {{end}}
 
@@ -65,6 +74,16 @@
 
 {{define "spec-summary"}}
   {{with .Laptop}}
+    {{if or .CPU .GPU .RAMGB .StorageGB}}
+      <dl class="spec-summary">
+        {{with .CPU}}<dt>Процессор</dt><dd>{{.}}</dd>{{end}}
+        {{with .GPU}}<dt>Видеокарта</dt><dd>{{.}}</dd>{{end}}
+        {{with .RAMGB}}<dt>ОЗУ</dt><dd>{{.}} ГБ</dd>{{end}}
+        {{with .StorageGB}}<dt>Накопители</dt><dd>{{.}} ГБ</dd>{{end}}
+      </dl>
+    {{end}}
+  {{end}}
+  {{with .PC}}
     {{if or .CPU .GPU .RAMGB .StorageGB}}
       <dl class="spec-summary">
         {{with .CPU}}<dt>Процессор</dt><dd>{{.}}</dd>{{end}}

@@ -20,7 +20,7 @@ import (
 	"worthbuying/internal/store"
 )
 
-//go:embed templates/*.html static/style.css static/seller-question.js
+//go:embed templates/*.html static/style.css static/seller-question.js static/pc-build.js
 var assets embed.FS
 
 var pageTemplate = template.Must(template.New("compare.html").Funcs(template.FuncMap{
@@ -50,7 +50,7 @@ type offerFields struct {
 	Errors                                                           map[string]string
 	Category                                                         compare.Category
 	SpecValues                                                       map[string]string
-	ExpandSpecs                                                      bool
+	ExpandSpecs, Build                                               bool
 }
 
 func (f offerFields) FirstError() string {
@@ -88,9 +88,9 @@ type form struct {
 
 type page struct {
 	store.Comparison
-	Category     compare.Category
-	CSRF, NewKey string
-	Form         form
+	Category               compare.Category
+	CSRF, NewKey, BuildKey string
+	Form                   form
 }
 
 func (p page) CategoryPath() string {
@@ -98,10 +98,17 @@ func (p page) CategoryPath() string {
 }
 
 func (p page) AddFields() offerFields {
-	if p.Form.CreateKey != "" {
+	if p.Form.CreateKey != "" && !p.Form.Build {
 		return p.Form.offerFields
 	}
 	return offerFields{Prefix: "add", Category: p.Category}
+}
+
+func (p page) BuildFields() offerFields {
+	if p.Form.CreateKey != "" && p.Form.Build {
+		return p.Form.offerFields
+	}
+	return offerFields{Prefix: "build", Category: compare.PC, Build: true, ExtraCost: "0"}
 }
 
 func (p page) EditFields(offer compare.Offer) offerFields {
@@ -117,7 +124,7 @@ func (p page) EditFields(offer compare.Offer) offerFields {
 		Price: compare.Rubles(offer.Price), Condition: offer.Condition,
 		SourceURL: offer.SourceURL, ExtraNote: offer.ExtraNote,
 		Category: p.Category, SpecValues: savedSpecValues(offer),
-		ExpandSpecs: p.Form.SpecsID == offer.ID,
+		ExpandSpecs: p.Form.SpecsID == offer.ID, Build: offer.IsBuild(),
 	}
 	if offer.ExtraCost != nil {
 		fields.ExtraCost = compare.Rubles(*offer.ExtraCost)
@@ -162,6 +169,7 @@ func newHandler(db *store.Store, secureCookie bool, importer func(context.Contex
 	mux.HandleFunc("POST /transfer/{token}", a.transferFinish)
 	mux.Handle("GET /static/style.css", http.FileServerFS(assets))
 	mux.Handle("GET /static/seller-question.js", http.FileServerFS(assets))
+	mux.Handle("GET /static/pc-build.js", http.FileServerFS(assets))
 	for _, route := range []struct {
 		path      string
 		operation action
@@ -185,6 +193,8 @@ func categoryForRequest(r *http.Request) (compare.Category, bool) {
 		return compare.Laptop, true
 	case compare.Phone:
 		return compare.Phone, true
+	case compare.PC:
+		return compare.PC, true
 	default:
 		return "", false
 	}
@@ -357,8 +367,18 @@ func (a *app) post(operation action) http.HandlerFunc {
 			}
 			input.Title, input.Price, input.Condition = value("title"), value("price"), value("condition")
 			input.SourceURL, input.ExtraCost, input.ExtraNote = value("source_url"), value("extra_cost"), value("extra_note")
-			offer = parseOffer(input.offerFields)
-			input.readSpecs(r.PostForm, &offer)
+			input.Build = category == compare.PC && value("own_build") == "1"
+			if input.Build {
+				if operation == addOffer {
+					input.Prefix = "build"
+				}
+				build := input.readBuild(r.PostForm)
+				offer = parseOffer(input.offerFields)
+				offer.PC = build
+			} else {
+				offer = parseOffer(input.offerFields)
+				input.readSpecs(r.PostForm, &offer)
+			}
 			offer.ID, offer.Version = id, version
 		case setFinalist:
 			previous, err := strconv.ParseInt(value("previous_finalist"), 10, 64)
@@ -535,6 +555,12 @@ func render(w http.ResponseWriter, status int, category compare.Category, compar
 	}
 	var output bytes.Buffer
 	data := page{Comparison: comparison, Category: category, CSRF: csrfToken(key), NewKey: addKey, Form: input}
+	if category == compare.PC {
+		data.BuildKey = randomKey(16)
+		if input.Build && input.CreateKey != "" {
+			data.BuildKey, data.NewKey = input.CreateKey, randomKey(16)
+		}
+	}
 	if err := pageTemplate.Execute(&output, data); err != nil {
 		fail(w, err)
 		return

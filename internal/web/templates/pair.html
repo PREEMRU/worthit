@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}} — Стоит брать?</title>
+  <title>Сравнение {{.Category.Genitive}} — Стоит брать?</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/seller-question.js" defer></script>
 </head>
@@ -14,7 +14,7 @@
         <a href="{{.ChooseURL}}">{{if eq (len .Columns) 2}}Изменить пару{{else}}Изменить варианты{{end}}</a>
         <a class="start-over" href="/">Начать заново</a>
       </nav>
-      <h1>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}}</h1>
+      <h1>Сравнение {{.Category.Genitive}}</h1>
       <p>{{if .Budget}}Бюджет {{rubles .Budget}} ₽{{else}}Бюджет не задан{{end}}</p>
     </header>
     <nav class="categories pair-modes" aria-label="Показ характеристик">
@@ -38,7 +38,7 @@
           {{range .Columns}}
           <th scope="col">
             <span class="pair-letter">{{.Letter}}</span> {{.Title}}
-            <span class="pair-condition">{{if eq .Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+            <span class="pair-condition">{{.ConditionLabel}}</span>
             {{if $.HasNegotiation}}<span class="pair-condition">{{.NegotiationStatus.Label}}</span>{{end}}
             {{if .Finalist}}<span class="finalist">Финалист</span>{{end}}
             {{template "minimum-status" .Minimum}}

@@ -19,6 +19,7 @@ type Category string
 const (
 	Laptop Category = "laptop"
 	Phone  Category = "phone"
+	PC     Category = "pc"
 )
 
 type Offer struct {
@@ -32,6 +33,7 @@ type Offer struct {
 	Version           int64
 	Laptop            *LaptopSpecs
 	Phone             *PhoneSpecs
+	PC                *PCSpecs
 	NegotiationStatus NegotiationStatus
 	Finalist          bool
 	InspectionNote    string

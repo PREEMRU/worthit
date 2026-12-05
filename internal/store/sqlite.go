@@ -83,7 +83,33 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func applyMigration(ctx context.Context, db *sql.DB, name string) error {
+func applyMigration(ctx context.Context, db *sql.DB, name string) (err error) {
+	if name != "007_desktop.sql" {
+		return applyMigrationTransaction(ctx, db, name)
+	}
+	// Replacing the parent comparison table keeps existing offers and their
+	// children intact. Foreign-key enforcement is suspended on this connection
+	// before the transaction. The migration checks all keys before committing.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		_, restoreErr := conn.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`)
+		err = errors.Join(err, restoreErr)
+	}()
+	return applyMigrationTransaction(ctx, conn, name)
+}
+
+type migrationConnection interface {
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+}
+
+func applyMigrationTransaction(ctx context.Context, db migrationConnection, name string) error {
 	prefix, _, _ := strings.Cut(name, "_")
 	version, err := strconv.Atoi(prefix)
 	if err != nil {
@@ -258,18 +284,22 @@ func (s *Store) AddOffer(ctx context.Context, hash [32]byte, now time.Time, cate
 func (s *Store) EditOffer(ctx context.Context, hash [32]byte, now time.Time, category compare.Category, offer compare.Offer) error {
 	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		var version, oldPrice int64
-		var same bool
+		var same, build bool
 		err := tx.QueryRowContext(ctx, `
-			SELECT version, price_kop, title = ? AND price_kop = ? AND condition = ?
+			SELECT version, price_kop,
+			       EXISTS(SELECT 1 FROM pc_specs WHERE offer_id = offers.id AND own_build = 1), title = ? AND price_kop = ? AND condition = ?
 			       AND source_url IS nullif(?, '') AND extra_cost_kop IS ? AND extra_note IS nullif(?, '')
 			FROM offers WHERE id = ? AND comparison_id = ?`,
 			offer.Title, offer.Price, offer.Condition, offer.SourceURL, offer.ExtraCost, offer.ExtraNote,
-			offer.ID, comparison.ID).Scan(&version, &oldPrice, &same)
+			offer.ID, comparison.ID).Scan(&version, &oldPrice, &build, &same)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrOffer
 		}
 		if err != nil {
 			return err
+		}
+		if build != offer.IsBuild() {
+			return ErrOffer
 		}
 		specsChanged, err := saveSpecs(ctx, tx, category, offer.ID, offer)
 		if err != nil || (same && !specsChanged) {
@@ -315,7 +345,8 @@ func (s *Store) SetPrice(ctx context.Context, hash [32]byte, now time.Time, cate
 	return s.save(ctx, hash, now, category, func(tx *sql.Tx, comparison Comparison) error {
 		var currentPrice, currentVersion int64
 		err := tx.QueryRowContext(ctx, `
-			SELECT price_kop, version FROM offers WHERE id = ? AND comparison_id = ?`,
+			SELECT price_kop, version FROM offers WHERE id = ? AND comparison_id = ?
+			AND NOT EXISTS (SELECT 1 FROM pc_specs WHERE offer_id = offers.id AND own_build = 1)`,
 			id, comparison.ID).Scan(&currentPrice, &currentVersion)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrOffer

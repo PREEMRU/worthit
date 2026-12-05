@@ -13,6 +13,12 @@ type Metric struct {
 }
 
 func RequirementMetrics(category Category) []Metric {
+	if category == PC {
+		return []Metric{
+			{"ram", "Оперативная память", "ГБ", 1, 2048},
+			{"storage", "Объём накопителей", "ГБ", 1, 131072},
+		}
+	}
 	common := []Metric{{"screen", "Диагональ", "дюймы", 5, 30}, {"refresh", "Частота экрана", "Гц", 1, 1000}}
 	if category == Phone {
 		common[0].Min, common[0].Max = 2, 15
@@ -80,6 +86,14 @@ func (m Metric) offerValue(offer Offer) *int64 {
 			return s.ScreenHundredths
 		case "refresh":
 			return s.RefreshHz
+		}
+	}
+	if s := offer.PC; s != nil {
+		switch m.Key {
+		case "ram":
+			return s.RAMGB
+		case "storage":
+			return s.StorageGB
 		}
 	}
 	if s := offer.Phone; s != nil {

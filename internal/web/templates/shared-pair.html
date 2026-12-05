@@ -9,14 +9,14 @@
 <body>
   <main class="pair-page">
     <header class="pair-intro">
-      <h1>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}}</h1>
+      <h1>Сравнение {{.Category.Genitive}}</h1>
       <p>Только просмотр</p>
     </header>
     <table class="pair-table" aria-label="Сравнение двух вариантов">
       <thead>
         <tr>
-          <th scope="col">{{.TitleA}}<span class="pair-condition">{{if eq .ConditionA "new"}}Новый{{else}}Б/у{{end}}</span></th>
-          <th scope="col">{{.TitleB}}<span class="pair-condition">{{if eq .ConditionB "new"}}Новый{{else}}Б/у{{end}}</span></th>
+          <th scope="col">{{.TitleA}}<span class="pair-condition">{{.ConditionA}}</span></th>
+          <th scope="col">{{.TitleB}}<span class="pair-condition">{{.ConditionB}}</span></th>
         </tr>
       </thead>
       <tbody><tr class="pair-section"><th colspan="2" scope="rowgroup">Стоимость сделки</th></tr></tbody>

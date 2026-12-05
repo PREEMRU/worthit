@@ -18,6 +18,9 @@ var phoneSpecGroups = [2][]string{
 }
 
 func specGroups(category compare.Category) [2][]string {
+	if category == compare.PC {
+		return pcSpecGroups()
+	}
 	if category == compare.Phone {
 		return phoneSpecGroups
 	}
@@ -26,7 +29,7 @@ func specGroups(category compare.Category) [2][]string {
 
 func (f *offerFields) readSpecs(values url.Values, offer *compare.Offer) {
 	raw := make(map[string]string)
-	present := values.Has("specs_present")
+	present := f.Build || values.Has("specs_present")
 	for _, group := range specGroups(f.Category) {
 		for _, name := range group {
 			raw[name] = values.Get(name)
@@ -37,6 +40,10 @@ func (f *offerFields) readSpecs(values url.Values, offer *compare.Offer) {
 		return
 	}
 	f.SpecValues = raw
+	if f.Category == compare.PC {
+		offer.PC = f.readPCSpecs(raw)
+		return
+	}
 	integer := func(name string, min, max int64) *int64 {
 		value, ok := compare.ParseSpecInteger(raw[name], min, max)
 		if !ok {
@@ -120,6 +127,18 @@ func savedSpecValues(offer compare.Offer) map[string]string {
 			values["esim"] = "0"
 			if *specs.ESIM {
 				values["esim"] = "1"
+			}
+		}
+	}
+	if specs := offer.PC; specs != nil {
+		values["cpu"], values["gpu"] = specs.CPU, specs.GPU
+		values["motherboard"], values["psu"], values["pc_case"], values["cooler"] = specs.Motherboard, specs.PSU, specs.Case, specs.Cooler
+		values["ram_model"], values["storage_model"] = specs.RAMModel, specs.StorageModel
+		integer("ram_gb", specs.RAMGB)
+		integer("storage_gb", specs.StorageGB)
+		for i, part := range pcParts {
+			if price := specs.Prices[i]; price != nil {
+				values[part.Price] = compare.Rubles(*price)
 			}
 		}
 	}

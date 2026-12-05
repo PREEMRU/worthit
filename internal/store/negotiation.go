@@ -14,7 +14,8 @@ func (s *Store) SetNegotiationStatus(ctx context.Context, hash [32]byte, now tim
 		var current compare.NegotiationStatus
 		var currentVersion int64
 		err := tx.QueryRowContext(ctx, `
-			SELECT negotiation_status, version FROM offers WHERE id = ? AND comparison_id = ?`,
+			SELECT negotiation_status, version FROM offers WHERE id = ? AND comparison_id = ?
+			AND NOT EXISTS (SELECT 1 FROM pc_specs WHERE offer_id = offers.id AND own_build = 1)`,
 			id, comparison.ID).Scan(&current, &currentVersion)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrOffer

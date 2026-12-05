@@ -3,8 +3,6 @@ package web
 import (
 	"net/http"
 	"time"
-
-	"worthbuying/internal/compare"
 )
 
 type homeCollection struct {
@@ -26,12 +24,8 @@ func (a *app) chooseCategory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, summary := range summaries {
-			title := "Ноутбуки"
-			if summary.Category == compare.Phone {
-				title = "Смартфоны"
-			}
 			collections = append(collections, homeCollection{
-				Title: title, Path: categoryPath(summary.Category), Count: summary.Count,
+				Title: summary.Category.Label(), Path: categoryPath(summary.Category), Count: summary.Count,
 				CountLabel: variantPlural(summary.Count), Finalist: summary.Finalist,
 			})
 		}

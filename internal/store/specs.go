@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"worthbuying/internal/compare"
 )
@@ -23,6 +24,11 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 		query = common + `storage_gb, ram_gb, battery_health_pct, screen_hundredths, coalesce(os, ''), battery_mah, refresh_hz, esim
 			FROM offers LEFT JOIN phone_specs ON offer_id = offers.id` + list
 	}
+	if category == compare.PC {
+		query = common + `coalesce(own_build, 0), coalesce(cpu, ''), coalesce(gpu, ''), ram_gb, storage_gb,
+			coalesce(ram_model, ''), coalesce(storage_model, ''), coalesce(motherboard, ''), coalesce(psu, ''), coalesce(pc_case, ''), coalesce(cooler, ''), coalesce(part_prices, '')
+			FROM offers LEFT JOIN pc_specs ON offer_id = offers.id` + list
+	}
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -33,12 +39,17 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 		var offer compare.Offer
 		var laptop compare.LaptopSpecs
 		var phone compare.PhoneSpecs
+		var pc compare.PCSpecs
+		var prices string
 		fields := []any{&offer.ID, &offer.Title, &offer.Price, &offer.Condition, &offer.Version,
 			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote, &offer.NegotiationStatus, &offer.Finalist, &offer.InspectionNote}
-		if category == compare.Phone {
+		switch category {
+		case compare.PC:
+			fields = append(fields, &pc.Build, &pc.CPU, &pc.GPU, &pc.RAMGB, &pc.StorageGB, &pc.RAMModel, &pc.StorageModel, &pc.Motherboard, &pc.PSU, &pc.Case, &pc.Cooler, &prices)
+		case compare.Phone:
 			fields = append(fields, &phone.StorageGB, &phone.RAMGB, &phone.BatteryHealthPct, &phone.ScreenHundredths,
 				&phone.OS, &phone.BatteryMAh, &phone.RefreshHz, &phone.ESIM)
-		} else {
+		default:
 			fields = append(fields, &laptop.CPU, &laptop.GPU, &laptop.RAMGB, &laptop.StorageGB,
 				&laptop.ScreenHundredths, &laptop.RefreshHz, &laptop.WeightG)
 		}
@@ -50,6 +61,12 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 		}
 		if phone != (compare.PhoneSpecs{}) {
 			offer.Phone = &phone
+		}
+		if prices != "" {
+			if err := json.Unmarshal([]byte(prices), &pc.Prices); err != nil {
+				return nil, err
+			}
+			offer.PC = &pc
 		}
 		offers = append(offers, offer)
 	}
@@ -100,6 +117,26 @@ func saveSpecs(ctx context.Context, tx *sql.Tx, category compare.Category, id in
 				(excluded.storage_gb, excluded.ram_gb, excluded.battery_health_pct, excluded.screen_hundredths,
 				 excluded.os, excluded.battery_mah, excluded.refresh_hz, excluded.esim)`, id, specs.StorageGB, specs.RAMGB,
 			specs.BatteryHealthPct, specs.ScreenHundredths, specs.OS, specs.BatteryMAh, specs.RefreshHz, specs.ESIM)
+	case compare.PC:
+		specs := offer.PC
+		if specs == nil {
+			return false, nil
+		}
+		prices, marshalErr := json.Marshal(specs.Prices)
+		if marshalErr != nil {
+			return false, marshalErr
+		}
+		result, err = tx.ExecContext(ctx, `
+			INSERT INTO pc_specs(offer_id, own_build, cpu, gpu, ram_gb, storage_gb, ram_model, storage_model, motherboard, psu, pc_case, cooler, part_prices)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(offer_id) DO UPDATE SET cpu=excluded.cpu, gpu=excluded.gpu, ram_gb=excluded.ram_gb,
+				storage_gb=excluded.storage_gb, ram_model=excluded.ram_model, storage_model=excluded.storage_model, motherboard=excluded.motherboard, psu=excluded.psu,
+				pc_case=excluded.pc_case, cooler=excluded.cooler, part_prices=excluded.part_prices
+			WHERE (cpu, gpu, ram_gb, storage_gb, ram_model, storage_model, motherboard, psu, pc_case, cooler, part_prices) IS NOT
+				(excluded.cpu, excluded.gpu, excluded.ram_gb, excluded.storage_gb, excluded.ram_model, excluded.storage_model, excluded.motherboard, excluded.psu,
+				excluded.pc_case, excluded.cooler, excluded.part_prices)`, id, specs.Build, specs.CPU, specs.GPU,
+			specs.RAMGB, specs.StorageGB, specs.RAMModel, specs.StorageModel, specs.Motherboard, specs.PSU, specs.Case, specs.Cooler, string(prices))
+
 	default:
 		return false, nil
 	}

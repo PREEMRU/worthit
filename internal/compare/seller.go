@@ -14,10 +14,16 @@ func SellerQuestion(category Category, offer Offer) SellerPrompt {
 	}
 	var fields []characteristic
 	switch category {
-	case Laptop:
+	case Laptop, PC:
+		if offer.IsBuild() {
+			return SellerPrompt{}
+		}
 		var specs LaptopSpecs
 		if offer.Laptop != nil {
 			specs = *offer.Laptop
+		}
+		if pc := offer.PC; pc != nil {
+			specs = LaptopSpecs{CPU: pc.CPU, GPU: pc.GPU, RAMGB: pc.RAMGB, StorageGB: pc.StorageGB}
 		}
 		fields = []characteristic{
 			{specs.CPU != "", "модель процессора", "Какая точная модель процессора?"},

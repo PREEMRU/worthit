@@ -1,21 +1,23 @@
-{{$phone := eq .Category "phone"}}<!doctype html>
+{{$phone := eq .Category "phone"}}{{$pc := eq .Category "pc"}}<!doctype html>
 <html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Стоит брать? — сравнение {{if $phone}}смартфонов{{else}}ноутбуков{{end}}</title>
+  <title>Стоит брать? — сравнение {{.Category.Genitive}}</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/seller-question.js" defer></script>
+  {{if $pc}}<script src="/static/pc-build.js" defer></script>{{end}}
 </head>
 <body>
   <main>
     <header class="intro">
       <h1>Стоит брать?</h1>
-      <p>Сравнение новых и б/у {{if $phone}}смартфонов{{else}}ноутбуков{{end}} по бюджету</p>
+      <p>Сравнение новых и б/у {{.Category.Genitive}} по бюджету</p>
     </header>
     <nav class="categories" aria-label="Категории устройств">
-      <a href="/c/laptop"{{if not $phone}} aria-current="page"{{end}}>Ноутбуки</a>
+      <a href="/c/laptop"{{if eq .Category "laptop"}} aria-current="page"{{end}}>Ноутбуки</a>
       <a href="/c/phone"{{if $phone}} aria-current="page"{{end}}>Смартфоны</a>
+      <a href="/c/pc"{{if $pc}} aria-current="page"{{end}}>ПК</a>
       <a href="/transfer">Перенос подборок</a>
       <a class="start-over" href="/">Начать заново</a>
     </nav>
@@ -25,7 +27,7 @@
       <form method="post" action="{{.CategoryPath}}/budget">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <input type="hidden" name="version" value="{{if index .Form.Errors "budget"}}{{.Form.Version}}{{else}}{{.Version}}{{end}}">
-        <label id="budget-label" for="budget">Бюджет на {{if $phone}}смартфон{{else}}ноутбук{{end}}</label>
+        <label id="budget-label" for="budget">Бюджет на {{.Category.Device}}</label>
         <div class="inline">
           <div class="money">
             <input id="budget" name="budget" inputmode="numeric" placeholder="30 000" required
@@ -41,8 +43,8 @@
     </section>
     <div class="workspace">
       <section aria-labelledby="add-heading">
-        <details class="add-panel" {{if .Form.CreateKey}}open{{end}}>
-          <summary><h2 id="add-heading">Добавить {{if $phone}}смартфон{{else}}ноутбук{{end}}</h2></summary>
+        <details class="add-panel" {{if and .Form.CreateKey (not .Form.Build)}}open{{end}}>
+          <summary><h2 id="add-heading">Добавить {{if $pc}}готовый ПК{{else}}{{.Category.Device}}{{end}}</h2></summary>
           <form class="listing-import" method="post" action="{{.CategoryPath}}/import">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <label for="listing-url">Ссылка на объявление</label>
@@ -78,6 +80,17 @@
             <button type="submit">Добавить в сравнение</button>
           </form>
         </details>
+        {{if $pc}}
+        <details class="add-panel build-panel"{{if and .Form.CreateKey .Form.Build}} open{{end}}>
+          <summary><h2>Собрать свой ПК</h2></summary>
+          <form class="add" method="post" action="{{.CategoryPath}}/offers" data-pc-build>
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="create_key" value="{{.BuildKey}}">
+            {{template "offer-fields" .BuildFields}}
+            <button type="submit">Добавить сборку в сравнение</button>
+          </form>
+        </details>
+        {{end}}
       </section>
       <section aria-labelledby="offers-heading">
         <h2 id="offers-heading">Мои варианты</h2>
@@ -98,7 +111,7 @@
               <li class="offer" id="offer-{{.ID}}">
                 <div class="offer-heading">
                   <h3>{{.Title}}</h3>
-                  <span class="condition {{.Condition}}">{{if eq .Condition "new"}}Новый{{else}}Б/у{{end}}</span>
+                  <span class="condition {{.Condition}}">{{.ConditionLabel}}</span>
                 </div>
                 {{if gt (len $.Offers) 2}}
                   <label class="pair-choice">
@@ -127,7 +140,7 @@
                   <p class="status {{if lt .Total $.Budget}}under{{else if gt .Total $.Budget}}over{{end}}">
                     {{status $.Budget .Total}}{{if not .ExtraCost}} по цене объявления{{end}}
                   </p>
-                  {{if .ExtraCost}}
+                  {{if and .ExtraCost (not .IsBuild)}}
                     {{$limit := .SellerLimit $.Budget}}
                     {{if gt $limit 0}}<p class="seller-limit">Максимум для торга — {{rubles $limit}} ₽</p>
                     {{else}}<p class="status over">Доплаты исчерпывают бюджет.</p>{{end}}
@@ -135,6 +148,7 @@
                 {{end}}
                 {{template "spec-summary" .}}
                 {{template "seller-question" (sellerQuestion $.Category .)}}
+                {{if not .IsBuild}}
                 {{$negotiationConflict := and (eq $.Form.ConflictTarget "negotiation") (eq $.Form.ConflictID .ID)}}
                 <form method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/negotiation">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -166,6 +180,7 @@
                   {{if eq $.Form.EditID .ID}}<p class="error" id="price-error-{{.ID}}" role="alert">{{index $.Form.Errors "price"}}</p>{{end}}
                   {{if and (eq $.Form.ConflictTarget "price") (eq $.Form.ConflictID .ID)}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
                 </form>
+                {{end}}
                 <a class="source" href="{{$.CategoryPath}}/offers/{{.ID}}/history">История цены</a>
                 {{$inspectionDraft := eq $.Form.InspectionID .ID}}
                 <details {{if or .InspectionNote $inspectionDraft}}open{{end}}>
@@ -189,7 +204,7 @@
                 <details {{if or (eq $.Form.DetailsID .ID) (eq $.Form.SpecsID .ID) $detailsConflict}}open{{end}}>
                   <summary>Изменить вариант</summary>
                   {{if $detailsConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
-                  <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit">
+                  <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit"{{if .IsBuild}} data-pc-build{{end}}>
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="version" value="{{if eq $.Form.DetailsID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
                     {{template "offer-fields" ($.EditFields .)}}
@@ -210,7 +225,7 @@
             </form>
           {{end}}
         {{else}}
-          <p class="empty">Добавьте {{if $phone}}смартфон{{else}}ноутбук{{end}}, чтобы сравнить его цену с бюджетом.</p>
+          <p class="empty">Добавьте {{.Category.Device}}, чтобы сравнить его цену с бюджетом.</p>
         {{end}}
         {{if eq (len .Offers) 1}}
           <p class="hint pair-instructions">Добавьте ещё один вариант для сравнения.</p>
@@ -227,10 +242,14 @@
 
 {{define "offer-fields"}}
           {{$firstError := .FirstError}}
-          <label for="{{.Prefix}}-model">Модель</label>
+          <label for="{{.Prefix}}-model">{{if .Build}}Название сборки{{else}}Модель{{end}}</label>
           <input id="{{.Prefix}}-model" name="title" value="{{.Title}}" required
             {{if eq $firstError "title"}}autofocus {{end}}{{if index .Errors "title"}}aria-invalid="true" aria-describedby="{{.Prefix}}-model-error"{{end}}>
           {{with index .Errors "title"}}<p class="error" id="{{$.Prefix}}-model-error" role="alert">{{.}}</p>{{end}}
+          {{if .Build}}
+            <input type="hidden" name="own_build" value="1">
+            {{template "pc-build-fields" .}}
+          {{else}}
           <label for="{{.Prefix}}-price">Цена</label>
           <div class="money">
             <input id="{{.Prefix}}-price" name="price" inputmode="numeric" value="{{.Price}}" placeholder="36 000" required
@@ -250,6 +269,7 @@
           <input id="{{.Prefix}}-source-url" name="source_url" type="url" maxlength="2048" placeholder="https://…" value="{{.SourceURL}}"
             {{if eq $firstError "sourceURL"}}autofocus {{end}}{{if index .Errors "sourceURL"}}aria-invalid="true" aria-describedby="{{.Prefix}}-source-error"{{end}}>
           {{with index .Errors "sourceURL"}}<p class="error" id="{{$.Prefix}}-source-error" role="alert">{{.}}</p>{{end}}
+          {{end}}
           <label for="{{.Prefix}}-extra-cost">Обязательные доплаты</label>
           <div class="money">
             <input id="{{.Prefix}}-extra-cost" name="extra_cost" inputmode="numeric" value="{{.ExtraCost}}"
@@ -263,5 +283,5 @@
           <input id="{{.Prefix}}-extra-note" name="extra_note" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
             {{if eq $firstError "extraNote"}}autofocus {{end}}{{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
           {{with index .Errors "extraNote"}}<p class="error" id="{{$.Prefix}}-note-error" role="alert">{{.}}</p>{{end}}
-          {{template "spec-fields" .}}
+          {{if not .Build}}{{template "spec-fields" .}}{{end}}
 {{end}}

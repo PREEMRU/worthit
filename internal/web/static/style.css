@@ -153,7 +153,7 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
 .category-home { max-width: 720px; padding-top: clamp(36px, 10vh, 108px); }
 .category-home h1 { letter-spacing: -.035em; }
 .category-home h2 { margin: 28px 0 12px; }
-.category-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.category-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: 12px; }
 .category-options a {
   display: flex;
   align-items: center;
@@ -193,3 +193,10 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
   .pair-table-three thead th, .pair-table-three .pair-actions { font-size: .9rem; }
   .pair-table-three .seller-question { padding-inline: 5px; }
 }
+
+.build-panel { margin-top: 16px; }
+.build-part { margin: 14px 0; padding: 10px 0 0; border-top: 1px solid var(--line); }
+.build-part legend { font-weight: 650; }
+.build-part label { display: block; margin: 4px 0; }
+.build-total { color: var(--green); margin: 12px 0; }
+.build-total output { display: block; font-size: 1.2rem; font-weight: 700; }

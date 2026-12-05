@@ -27,6 +27,12 @@ func DealRows(budget int64, offers ...Offer) []PairRow {
 		{"Остаток бюджета", func(offer Offer) Value { return remaining(budget, offer) }},
 		{"Предел цены продавцу", func(offer Offer) Value { return sellerLimit(budget, offer) }},
 	}
+	for _, offer := range offers {
+		if offer.IsBuild() {
+			fields[0].label = "Цена варианта"
+			break
+		}
+	}
 	rows := make([]PairRow, 0, len(fields))
 	for _, field := range fields {
 		row := PairRow{Label: field.label, Values: make([]Value, 0, len(offers))}
@@ -80,6 +86,8 @@ func remaining(budget int64, offer Offer) Value {
 
 func sellerLimit(budget int64, offer Offer) Value {
 	switch {
+	case offer.IsBuild():
+		return Value{Text: "Своя сборка"}
 	case budget == 0:
 		return Value{Text: "Бюджет не задан"}
 	case offer.ExtraCost == nil:
@@ -99,9 +107,12 @@ func SpecificationRows(category Category, differencesOnly bool, offers ...Offer)
 	var rows []PairRow
 	for i, offer := range offers {
 		var specs []specification
-		if category == Phone {
+		switch category {
+		case Phone:
 			specs = phoneSpecifications(offer.Phone)
-		} else {
+		case PC:
+			specs = pcSpecifications(offer.PC)
+		default:
 			specs = laptopSpecifications(offer.Laptop)
 		}
 		for j, spec := range specs {
@@ -163,6 +174,24 @@ func phoneSpecifications(specs *PhoneSpecs) []specification {
 		{"Ёмкость аккумулятора по спецификации", "", units(specs.BatteryMAh, " мА·ч")},
 		{"Частота экрана", "", units(specs.RefreshHz, " Гц")},
 		{"Поддержка eSIM", "", yesNo(specs.ESIM)},
+	}
+}
+
+func pcSpecifications(s *PCSpecs) []specification {
+	if s == nil {
+		s = &PCSpecs{}
+	}
+	return []specification{
+		{"Процессор", "", s.CPU},
+		{"Видеокарта", "", s.GPU},
+		{"Оперативная память", "", units(s.RAMGB, " ГБ")},
+		{"Модель памяти", "", s.RAMModel},
+		{"Объём накопителей", "", units(s.StorageGB, " ГБ")},
+		{"Модель накопителя", "", s.StorageModel},
+		{"Материнская плата", "", s.Motherboard},
+		{"Блок питания", "", s.PSU},
+		{"Корпус", "", s.Case},
+		{"Охлаждение", "", s.Cooler},
 	}
 }
 

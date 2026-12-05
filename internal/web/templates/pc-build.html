@@ -1,0 +1,17 @@
+{{define "pc-build-fields"}}
+  <p class="hint">Укажите цену каждой детали. Если она уже у вас, введите 0. Для охлаждения в комплекте и встроенной графики отдельная покупка не требуется.</p>
+  {{range .BuildParts}}
+    <fieldset class="build-part">
+      <legend>{{.Title}}</legend>
+      {{template "spec-input" .Main}}
+      {{if .Model.Name}}{{template "spec-input" .Model}}{{end}}
+      {{with .Price}}
+        <label for="{{.ID}}">{{.Label}}</label>
+        <input id="{{.ID}}" name="{{.Name}}" inputmode="numeric" value="{{.Value}}" data-part-price{{template "spec-attributes" .}}>
+        {{template "spec-help" .}}
+      {{end}}
+    </fieldset>
+  {{end}}
+  <p class="build-total">Сумма цен комплектующих <output data-build-total>{{if .Price}}{{.Price}} ₽{{else}}0 ₽{{end}}</output></p>
+  {{with index .Errors "offerPrice"}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{end}}

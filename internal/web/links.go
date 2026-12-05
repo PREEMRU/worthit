@@ -121,7 +121,7 @@ func (a *app) viewSharedPair(w http.ResponseWriter, r *http.Request) {
 		ConditionA, ConditionB string
 		Deal, Specs            []compare.PairRow
 	}{
-		category, first.Title, second.Title, first.Condition, second.Condition,
+		category, first.Title, second.Title, first.ConditionLabel(), second.ConditionLabel(),
 		compare.DealRows(0, first, second)[:3],
 		compare.SpecificationRows(category, false, first, second),
 	})

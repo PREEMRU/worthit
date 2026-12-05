@@ -256,7 +256,7 @@ func normalize(name, value string) string {
 			value = match[1]
 		}
 		return rubles(value)
-	case "cpu", "gpu":
+	case "cpu", "gpu", "motherboard", "psu", "pc_case", "cooler", "ram_model", "storage_model":
 		value, ok := compare.ParseSpecText(value)
 		if ok {
 			return value
