@@ -12,18 +12,30 @@ type Value struct {
 
 type PairRow struct {
 	Label, Hint string
-	A, B        Value
+	Values      []Value
 	Mark        string
 }
 
-func DealRows(budget int64, a, b Offer) []PairRow {
-	return []PairRow{
-		{Label: "Цена объявления", A: price(a), B: price(b)},
-		{Label: "Обязательные доплаты", A: extras(a), B: extras(b)},
-		{Label: "Итого", A: dealTotal(a), B: dealTotal(b)},
-		{Label: "Остаток бюджета", A: remaining(budget, a), B: remaining(budget, b)},
-		{Label: "Предел цены продавцу", A: sellerLimit(budget, a), B: sellerLimit(budget, b)},
+func DealRows(budget int64, offers ...Offer) []PairRow {
+	fields := []struct {
+		label string
+		value func(Offer) Value
+	}{
+		{"Цена объявления", price},
+		{"Обязательные доплаты", extras},
+		{"Итого", dealTotal},
+		{"Остаток бюджета", func(offer Offer) Value { return remaining(budget, offer) }},
+		{"Предел цены продавцу", func(offer Offer) Value { return sellerLimit(budget, offer) }},
 	}
+	rows := make([]PairRow, 0, len(fields))
+	for _, field := range fields {
+		row := PairRow{Label: field.label, Values: make([]Value, 0, len(offers))}
+		for _, offer := range offers {
+			row.Values = append(row.Values, field.value(offer))
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 func money(amount int64) string {
@@ -79,73 +91,79 @@ func sellerLimit(budget int64, offer Offer) Value {
 	}
 }
 
-func SpecificationRows(category Category, a, b Offer, differencesOnly bool) []PairRow {
+type specification struct {
+	label, hint, value string
+}
+
+func SpecificationRows(category Category, differencesOnly bool, offers ...Offer) []PairRow {
 	var rows []PairRow
-	if category == Phone {
-		rows = phoneRows(a.Phone, b.Phone)
-	} else {
-		rows = laptopRows(a.Laptop, b.Laptop)
+	for i, offer := range offers {
+		var specs []specification
+		if category == Phone {
+			specs = phoneSpecifications(offer.Phone)
+		} else {
+			specs = laptopSpecifications(offer.Laptop)
+		}
+		for j, spec := range specs {
+			if i == 0 {
+				rows = append(rows, PairRow{Label: spec.label, Hint: spec.hint, Values: make([]Value, 0, len(offers))})
+			}
+			rows[j].Values = append(rows[j].Values, Value{Text: strings.Join(strings.Fields(spec.value), " ")})
+		}
 	}
-	if differencesOnly {
-		differences := rows[:0]
-		for _, row := range rows {
-			if row.Mark != "" {
-				differences = append(differences, row)
+	filtered := rows[:0]
+	for _, row := range rows {
+		var known string
+		var missing bool
+		for _, value := range row.Values {
+			switch {
+			case value.Text == "":
+				missing = true
+			case known == "":
+				known = value.Text
+			case !strings.EqualFold(known, value.Text):
+				row.Mark = "Различаются"
 			}
 		}
-		return differences
+		if row.Mark == "" && missing && known != "" {
+			row.Mark = "Уточнить"
+		}
+		if !differencesOnly || row.Mark != "" {
+			filtered = append(filtered, row)
+		}
 	}
-	return rows
+	return filtered
 }
 
-func laptopRows(a, b *LaptopSpecs) []PairRow {
-	if a == nil {
-		a = &LaptopSpecs{}
+func laptopSpecifications(specs *LaptopSpecs) []specification {
+	if specs == nil {
+		specs = &LaptopSpecs{}
 	}
-	if b == nil {
-		b = &LaptopSpecs{}
-	}
-	return []PairRow{
-		specRow("Процессор", "", a.CPU, b.CPU),
-		specRow("Видеокарта", "Для игр полезно уточнить точную модель видеокарты.", a.GPU, b.GPU),
-		specRow("Оперативная память", "", units(a.RAMGB, " ГБ"), units(b.RAMGB, " ГБ")),
-		specRow("Объём накопителей", "", units(a.StorageGB, " ГБ"), units(b.StorageGB, " ГБ")),
-		specRow("Диагональ", "", diagonal(a.ScreenHundredths), diagonal(b.ScreenHundredths)),
-		specRow("Частота экрана", "", units(a.RefreshHz, " Гц"), units(b.RefreshHz, " Гц")),
-		specRow("Масса ноутбука", "Ноутбук меньшей массы удобнее носить каждый день.", units(a.WeightG, " г"), units(b.WeightG, " г")),
-	}
-}
-
-func phoneRows(a, b *PhoneSpecs) []PairRow {
-	if a == nil {
-		a = &PhoneSpecs{}
-	}
-	if b == nil {
-		b = &PhoneSpecs{}
-	}
-	return []PairRow{
-		specRow("Встроенная память", "Для офлайн-видео важен объём встроенной памяти.", units(a.StorageGB, " ГБ"), units(b.StorageGB, " ГБ")),
-		specRow("Оперативная память", "", units(a.RAMGB, " ГБ"), units(b.RAMGB, " ГБ")),
-		specRow("Состояние аккумулятора", "Показание в процентах от исходной ёмкости.", units(a.BatteryHealthPct, "%"), units(b.BatteryHealthPct, "%")),
-		specRow("Диагональ", "", diagonal(a.ScreenHundredths), diagonal(b.ScreenHundredths)),
-		specRow("Операционная система", "", osName(a.OS), osName(b.OS)),
-		specRow("Ёмкость аккумулятора по спецификации", "", units(a.BatteryMAh, " мА·ч"), units(b.BatteryMAh, " мА·ч")),
-		specRow("Частота экрана", "", units(a.RefreshHz, " Гц"), units(b.RefreshHz, " Гц")),
-		specRow("Поддержка eSIM", "", yesNo(a.ESIM), yesNo(b.ESIM)),
+	return []specification{
+		{"Процессор", "", specs.CPU},
+		{"Видеокарта", "Для игр полезно уточнить точную модель видеокарты.", specs.GPU},
+		{"Оперативная память", "", units(specs.RAMGB, " ГБ")},
+		{"Объём накопителей", "", units(specs.StorageGB, " ГБ")},
+		{"Диагональ", "", diagonal(specs.ScreenHundredths)},
+		{"Частота экрана", "", units(specs.RefreshHz, " Гц")},
+		{"Масса ноутбука", "Ноутбук меньшей массы удобнее носить каждый день.", units(specs.WeightG, " г")},
 	}
 }
 
-func specRow(label, hint, a, b string) PairRow {
-	first := strings.Join(strings.Fields(a), " ")
-	second := strings.Join(strings.Fields(b), " ")
-	row := PairRow{Label: label, Hint: hint, A: Value{Text: first}, B: Value{Text: second}}
-	switch {
-	case (first == "") != (second == ""):
-		row.Mark = "Уточнить"
-	case !strings.EqualFold(first, second):
-		row.Mark = "Различаются"
+func phoneSpecifications(specs *PhoneSpecs) []specification {
+	if specs == nil {
+		specs = &PhoneSpecs{}
 	}
-	return row
+	return []specification{
+		{"Встроенная память", "Для офлайн-видео важен объём встроенной памяти.", units(specs.StorageGB, " ГБ")},
+		{"Оперативная память", "", units(specs.RAMGB, " ГБ")},
+		{"Состояние аккумулятора", "Показание в процентах от исходной ёмкости.", units(specs.BatteryHealthPct, "%")},
+		{"Диагональ", "", diagonal(specs.ScreenHundredths)},
+		{"Операционная система", "", osName(specs.OS)},
+		{"Ёмкость аккумулятора по спецификации", "", units(specs.BatteryMAh, " мА·ч")},
+		{"Частота экрана", "", units(specs.RefreshHz, " Гц")},
+		{"Поддержка eSIM", "", yesNo(specs.ESIM)},
+	}
 }
 
 func units(value *int64, unit string) string {

@@ -98,13 +98,26 @@ func TestPhonePairSelectionAndUnknownCosts(t *testing.T) {
 	contains(t, diff, "Состояние аккумулятора", "86%", "Не указано", "Уточнить", "32 000 ₽")
 
 	addPairOffer(t, site, browser, category, map[string]string{
-		"title": "Смартфон В", "price": "29000", "condition": "used",
+		"title": "Смартфон В", "price": "29000", "condition": "used", "refresh_hz": "120",
 	}, "3")
 	page = request(t, browser, "GET", site.URL+category+"?a=1&b=2", nil, http.StatusOK)
 	contains(t, page, `name="pick" value="1" form="pair-picker" aria-label="В сравнение: Смартфон A" checked`,
 		`name="pick" value="2" form="pair-picker" aria-label="В сравнение: Смартфон Б" checked`)
-	invalid := request(t, browser, "GET", site.URL+endpoint+"?pick=1&pick=2&pick=3", nil, http.StatusUnprocessableEntity)
-	contains(t, invalid, "Выберите два разных варианта", `name="pick" value="3" form="pair-picker" aria-label="В сравнение: Смартфон В" checked`)
+	invalid := request(t, browser, "GET", site.URL+endpoint+"?pick=1&pick=2&pick=3&pick=4", nil, http.StatusUnprocessableEntity)
+	contains(t, invalid, "Выберите два или три разных варианта", `name="pick" value="3" form="pair-picker" aria-label="В сравнение: Смартфон В" checked`)
+	trio := endpoint + "?a=1&b=2&c=3"
+	request(t, browser, "GET", site.URL+endpoint+"?pick=1&pick=2&pick=3", nil, http.StatusSeeOther, trio)
+	three := request(t, browser, "GET", site.URL+trio+"&mode=diff&trial_c=26000", nil, http.StatusOK)
+	contains(t, three, "Смартфон A", "Смартфон Б", "Смартфон В", "29 000 ₽", "Частота экрана", "120 Гц",
+		`colspan="3"`, `name="trial_c" inputmode="numeric" value="26000"`,
+		`href="/c/phone?a=1&amp;b=2&amp;c=3#offers-heading"`)
+	request(t, browser, "GET", site.URL+endpoint+"?a=1&b=2&c=2", nil, http.StatusUnprocessableEntity)
+	minimum := formFrom(t, three, strings.ReplaceAll(trio+"&trial_c=26000&mode=diff", "&", "&amp;"))
+	minimum.Set("minimum_metric", "storage")
+	minimum.Set("minimum_value", "256")
+	request(t, browser, "POST", site.URL+trio+"&trial_c=26000&mode=diff", minimum, http.StatusSeeOther, trio+"&trial_c=26000&mode=diff#pair-results")
+	three = request(t, browser, "GET", site.URL+trio, nil, http.StatusOK)
+	contains(t, three, "Не подходит · 128 ГБ", "Подходит · 256 ГБ", `class="minimum-status unknown">Уточнить`)
 	request(t, browser, "GET", site.URL+endpoint+"?pick=1&pick=3", nil, http.StatusSeeOther, endpoint+"?a=1&b=3")
 	changed := request(t, browser, "GET", site.URL+endpoint+"?a=1&b=3", nil, http.StatusOK)
 	contains(t, changed, "Смартфон В", "Предварительная цена", "Уточнить доплаты",
@@ -117,6 +130,7 @@ func TestPhonePairSelectionAndUnknownCosts(t *testing.T) {
 		"title": "Ноутбук", "price": "30000", "condition": "new",
 	}, "4")
 	request(t, browser, "GET", site.URL+endpoint+"?a=1&b=4", nil, http.StatusNotFound)
+	request(t, browser, "GET", site.URL+endpoint+"?a=1&b=2&c=4", nil, http.StatusNotFound)
 	other := site.browser(t)
 	request(t, other, "GET", site.URL+category, nil, http.StatusOK)
 	request(t, other, "GET", site.URL+pair, nil, http.StatusNotFound)

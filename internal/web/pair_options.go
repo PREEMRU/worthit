@@ -14,10 +14,10 @@ type minimumForm struct {
 	Metrics            []compare.Metric
 	CSRF, Field, Input string
 	Label, Error       string
-	A, B               compare.Suitability
+	Metric             *compare.Metric
 }
 
-func newMinimumForm(category compare.Category, key string, saved *compare.Requirement, a, b compare.Offer) minimumForm {
+func newMinimumForm(category compare.Category, key string, saved *compare.Requirement) minimumForm {
 	form := minimumForm{Metrics: compare.RequirementMetrics(category), CSRF: csrfToken(key)}
 	if saved != nil {
 		for _, metric := range form.Metrics {
@@ -25,7 +25,7 @@ func newMinimumForm(category compare.Category, key string, saved *compare.Requir
 				form.Field = metric.Key
 				form.Input = metric.Format(saved.Value)
 				form.Label = fmt.Sprintf("%s %s %s %s", metric.Label, metric.Direction(), form.Input, metric.Unit)
-				form.A, form.B = metric.Evaluate(saved.Value, a), metric.Evaluate(saved.Value, b)
+				form.Metric = &metric
 				break
 			}
 		}

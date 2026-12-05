@@ -145,7 +145,7 @@ func New(db *store.Store, secureCookie bool) http.Handler {
 func newHandler(db *store.Store, secureCookie bool, importer func(context.Context, string) (listing.Draft, error)) http.Handler {
 	a := &app{store: db, secureCookie: secureCookie, importListing: importer}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", chooseCategory)
+	mux.HandleFunc("GET /{$}", a.chooseCategory)
 	mux.HandleFunc("GET /c/{category}", a.index)
 	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/compare", a.comparePair)
@@ -235,15 +235,6 @@ func (a *app) issueCookie(w http.ResponseWriter, r *http.Request, key string, no
 	})
 }
 
-func chooseCategory(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == http.MethodHead {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		return
-	}
-	renderTemplate(w, http.StatusOK, "choose-category.html", nil)
-}
-
 func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	category, ok := categoryForRequest(r)
@@ -258,8 +249,8 @@ func (a *app) index(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	var input form
 	query := r.URL.Query()
-	if query.Has("a") || query.Has("b") {
-		input.PairChoice = selectedOffers([]string{query.Get("a"), query.Get("b")})
+	if query.Has("a") || query.Has("b") || query.Has("c") {
+		input.PairChoice = selectedOffers([]string{query.Get("a"), query.Get("b"), query.Get("c")})
 	}
 	if raw := query.Get("specs"); raw != "" {
 		id, ok := offerID(raw)

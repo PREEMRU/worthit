@@ -171,3 +171,25 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
 .categories .start-over { border: 1px solid #aeb9af; background: var(--surface); }
 .categories .start-over:hover { background: #e6eee2; }
 .pair-navigation { margin-top: 0; }
+
+.category-lead { max-width: 46ch; margin-top: 12px; color: var(--ink-muted); }
+.continue-collection { margin-top: 28px; }
+.continue-collection ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid #aeb9af; }
+.continue-collection a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #aeb9af;
+  color: var(--green);
+  text-decoration: none;
+}
+.continue-collection a:hover strong { text-decoration: underline; }
+.continue-collection a span, .continue-collection a small { color: var(--ink-muted); }
+.continue-collection a small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.pair-table-three thead th { width: calc(100% / 3); }
+@media (max-width: 480px) {
+  .pair-table-three th, .pair-table-three td { padding-inline: 6px; }
+  .pair-table-three thead th, .pair-table-three .pair-actions { font-size: .9rem; }
+  .pair-table-three .seller-question { padding-inline: 5px; }
+}

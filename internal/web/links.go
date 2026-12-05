@@ -123,7 +123,7 @@ func (a *app) viewSharedPair(w http.ResponseWriter, r *http.Request) {
 	}{
 		category, first.Title, second.Title, first.Condition, second.Condition,
 		compare.DealRows(0, first, second)[:3],
-		compare.SpecificationRows(category, first, second, false),
+		compare.SpecificationRows(category, false, first, second),
 	})
 }
 

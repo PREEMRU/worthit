@@ -26,16 +26,14 @@
       </div>
     </form>
   </section>
-  {{if or .TrialA.Name .TrialB.Name}}
+  {{if .HasTrial}}
     <section class="pair-option" id="bargain" aria-labelledby="bargain-heading">
       <h2 id="bargain-heading">Пробная цена для торга</h2>
       <form method="get" action="{{.CategoryPath}}/compare#bargain">
-        <input type="hidden" name="a" value="{{.A.ID}}">
-        <input type="hidden" name="b" value="{{.B.ID}}">
+        {{range .Columns}}<input type="hidden" name="{{.Param}}" value="{{.ID}}">{{end}}
         {{if .DifferencesOnly}}<input type="hidden" name="mode" value="diff">{{end}}
         <div class="pair-option-fields">
-          {{template "trial-input" .TrialA}}
-          {{template "trial-input" .TrialB}}
+          {{range .Columns}}{{template "trial-input" .Trial}}{{end}}
         </div>
         <div class="pair-option-actions"><button type="submit">Оценить согласие</button></div>
       </form>
