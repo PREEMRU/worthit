@@ -10,7 +10,10 @@
 <body>
   <main class="pair-page">
     <header class="pair-intro">
-      <a class="source" href="{{.ChooseURL}}">Изменить пару</a>
+      <nav class="categories pair-navigation" aria-label="Навигация по сравнению">
+        <a href="{{.ChooseURL}}">Изменить пару</a>
+        <a class="start-over" href="/">Начать заново</a>
+      </nav>
       <h1>Сравнение {{if eq .Category "phone"}}смартфонов{{else}}ноутбуков{{end}}</h1>
       <p>{{if .Budget}}Бюджет {{rubles .Budget}} ₽{{else}}Бюджет не задан{{end}}</p>
     </header>

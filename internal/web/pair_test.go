@@ -13,7 +13,7 @@ func TestLaptopPairFromLegacyList(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "laptop-pair.sqlite")
 	site, stop := openServer(t, path, false)
 	browser := site.browser(t)
-	page := request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page := request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	budget := formFrom(t, page, category+"/budget")
 	budget.Set("budget", "30000")
 	request(t, browser, "POST", site.URL+"/budget", budget, http.StatusSeeOther, category)
@@ -25,7 +25,7 @@ func TestLaptopPairFromLegacyList(t *testing.T) {
 		"title": "HP Victus 15", "price": "29000", "condition": "used", "extra_cost": "2500", "extra_note": "За зарядку",
 		"cpu": "Ryzen 5 5600H", "gpu": "RTX 3050", "ram_gb": "16", "storage_gb": "512", "source_url": "https://example.test/offer",
 	}, "2")
-	list := request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	list := request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	selection := formFrom(t, list, category+"/compare")
 	if selection.Get("a") != "1" || selection.Get("b") != "2" {
 		t.Fatalf("two-offer shortcut selected %v", selection)

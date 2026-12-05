@@ -145,7 +145,7 @@ func New(db *store.Store, secureCookie bool) http.Handler {
 func newHandler(db *store.Store, secureCookie bool, importer func(context.Context, string) (listing.Draft, error)) http.Handler {
 	a := &app{store: db, secureCookie: secureCookie, importListing: importer}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", a.index)
+	mux.HandleFunc("GET /{$}", chooseCategory)
 	mux.HandleFunc("GET /c/{category}", a.index)
 	mux.HandleFunc("GET /c/{category}/compare", a.comparePair)
 	mux.HandleFunc("POST /c/{category}/compare", a.comparePair)
@@ -233,6 +233,15 @@ func (a *app) issueCookie(w http.ResponseWriter, r *http.Request, key string, no
 		SameSite: http.SameSiteLaxMode, Expires: now.Add(store.SessionLifetime).UTC(),
 		MaxAge: int(store.SessionLifetime / time.Second),
 	})
+}
+
+func chooseCategory(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return
+	}
+	renderTemplate(w, http.StatusOK, "choose-category.html", nil)
 }
 
 func (a *app) index(w http.ResponseWriter, r *http.Request) {

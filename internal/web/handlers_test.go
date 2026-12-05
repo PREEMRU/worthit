@@ -22,7 +22,7 @@ func TestComparisonFlow(t *testing.T) {
 	server, stop := openServer(t, path, false)
 	first := server.browser(t)
 	second := server.browser(t)
-	firstPage := request(t, first, "GET", server.URL, nil, http.StatusOK)
+	firstPage := request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	if got := request(t, first, "GET", server.URL+"/static/style.css", nil, http.StatusOK); !strings.Contains(got, ".workspace") {
 		t.Fatal("embedded style sheet was not served")
 	}
@@ -31,7 +31,7 @@ func TestComparisonFlow(t *testing.T) {
 	budget.Set("budget", "30 000")
 	request(t, first, "POST", server.URL+"/c/laptop/budget", budget, http.StatusSeeOther)
 
-	page := request(t, first, "GET", server.URL, nil, http.StatusOK)
+	page := request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	newOffer := formFrom(t, page, "/c/laptop/offers")
 	newOffer.Set("title", "Lenovo IdeaPad")
 	newOffer.Set("condition", "new")
@@ -39,7 +39,7 @@ func TestComparisonFlow(t *testing.T) {
 	request(t, first, "POST", server.URL+"/c/laptop/offers", newOffer, http.StatusSeeOther, "/c/laptop#offer-1")
 	request(t, first, "POST", server.URL+"/c/laptop/offers", newOffer, http.StatusSeeOther, "/c/laptop#offer-1")
 
-	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
+	page = request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	usedOffer := formFrom(t, page, "/c/laptop/offers")
 	usedOffer.Set("title", "HP Victus 15")
 	usedOffer.Set("condition", "used")
@@ -47,7 +47,7 @@ func TestComparisonFlow(t *testing.T) {
 	// The repeated insert consumes an SQLite sequence value without creating a row.
 	request(t, first, "POST", server.URL+"/c/laptop/offers", usedOffer, http.StatusSeeOther, "/c/laptop#offer-3")
 
-	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
+	page = request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Lenovo IdeaPad", "HP Victus 15", "Ровно в бюджете", "Выше бюджета на 6 000 ₽", `id="offer-3"`)
 	offerCount(t, page, 2)
 	pricePath := offerPath(t, page, "HP Victus 15")
@@ -71,7 +71,7 @@ func TestComparisonFlow(t *testing.T) {
 	message := request(t, first, "POST", server.URL+pricePath, invalid, http.StatusUnprocessableEntity)
 	contains(t, message, moneyError, `value="0"`, "Ниже бюджета на 1 000 ₽")
 
-	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
+	page = request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, `value="29 000"`, `value="30 000"`)
 	staleBudget := budget
 	budget = formFrom(t, page, "/c/laptop/budget")
@@ -83,10 +83,10 @@ func TestComparisonFlow(t *testing.T) {
 	if got := formFrom(t, conflict, "/c/laptop/budget").Get("budget"); got != "31 000" {
 		t.Fatalf("budget after conflict = %q, want current budget of 31 000", got)
 	}
-	page = request(t, first, "GET", server.URL, nil, http.StatusOK)
+	page = request(t, first, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Ниже бюджета на 1 000 ₽", "Ниже бюджета на 2 000 ₽")
 
-	otherPage := request(t, second, "GET", server.URL, nil, http.StatusOK)
+	otherPage := request(t, second, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	offerCount(t, otherPage, 0)
 	otherBudget := formFrom(t, otherPage, "/c/laptop/budget")
 	otherBudget.Set("budget", "10 000")
@@ -113,11 +113,11 @@ func TestComparisonFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened.Jar.SetCookies(restartAddress, saved)
-	page = request(t, reopened, "GET", restarted.URL, nil, http.StatusOK)
+	page = request(t, reopened, "GET", restarted.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Lenovo IdeaPad", "HP Victus 15", `value="31 000"`, `value="29 000"`, `value="30 000"`)
 	offerCount(t, page, 2)
 	reopened.Jar.SetCookies(restartAddress, []*http.Cookie{{Name: cookieName, Path: "/", MaxAge: -1}})
-	cleared := request(t, reopened, "GET", restarted.URL, nil, http.StatusOK)
+	cleared := request(t, reopened, "GET", restarted.URL+"/c/laptop", nil, http.StatusOK)
 	offerCount(t, cleared, 0)
 	if formFrom(t, cleared, "/c/laptop/budget").Get("budget") != "" {
 		t.Fatal("cleared client still sees a budget")
@@ -127,7 +127,7 @@ func TestComparisonFlow(t *testing.T) {
 func TestSessionCookieAndFormProtection(t *testing.T) {
 	server, _ := openServer(t, filepath.Join(t.TempDir(), "test.sqlite"), true)
 	browser := server.browser(t)
-	response, err := browser.Get(server.URL)
+	response, err := browser.Get(server.URL + "/c/laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestSessionCookieAndFormProtection(t *testing.T) {
 	budget.Del("csrf")
 	request(t, browser, "POST", server.URL+"/c/laptop/budget", budget, http.StatusForbidden)
 
-	page := request(t, browser, "GET", server.URL, nil, http.StatusOK)
+	page := request(t, browser, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	offer := formFrom(t, page, "/c/laptop/offers")
 	offer.Set("title", "Ноутбук с кавычками \"Pro\"")
 	offer.Set("price", "1.5")
@@ -183,7 +183,7 @@ func TestSessionCookieAndFormProtection(t *testing.T) {
 func TestOfferFormSize(t *testing.T) {
 	server, _ := openServer(t, filepath.Join(t.TempDir(), "comparison.sqlite"), false)
 	browser := server.browser(t)
-	page := request(t, browser, "GET", server.URL, nil, http.StatusOK)
+	page := request(t, browser, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	offer := formFrom(t, page, "/c/laptop/offers")
 	offer.Set("title", strings.Repeat("💻", 160))
 	offer.Set("extra_note", strings.Repeat("🔋", 160))
@@ -195,7 +195,7 @@ func TestOfferFormSize(t *testing.T) {
 	}
 	request(t, browser, "POST", server.URL+"/c/laptop/offers", offer, http.StatusSeeOther, "/c/laptop#offer-1")
 
-	page = request(t, browser, "GET", server.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", server.URL+"/c/laptop", nil, http.StatusOK)
 	saved := formFrom(t, page, "/c/laptop/offers/1/edit")
 	for _, field := range []string{"title", "extra_note", "source_url"} {
 		if saved.Get(field) != offer.Get(field) {
@@ -210,19 +210,19 @@ func TestPurchaseDecision(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "comparison.sqlite")
 	site, stop := openServer(t, path, false)
 	browser := site.browser(t)
-	page := request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page := request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	budget := formFrom(t, page, "/c/laptop/budget")
 	budget.Set("budget", "30 000")
 	request(t, browser, "POST", site.URL+"/c/laptop/budget", budget, http.StatusSeeOther)
 
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	add := formFrom(t, page, "/c/laptop/offers")
 	add.Set("title", "HP Victus 15")
 	add.Set("condition", "used")
 	add.Set("price", "29 000")
 	add.Set("source_url", "https://example.test/offer?a=1&b=2")
 	request(t, browser, "POST", site.URL+"/c/laptop/offers", add, http.StatusSeeOther, "/c/laptop#offer-1")
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Доплаты нужно уточнить", "Ниже бюджета на 1 000 ₽ по цене объявления",
 		`href="https://example.test/offer?a=1&amp;b=2"`)
 	if strings.Contains(page, "Максимум для торга") {
@@ -253,11 +253,11 @@ func TestPurchaseDecision(t *testing.T) {
 	stop()
 	site, _ = openServer(t, path, false)
 	browser.Transport = site
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "HP Victus 15 обновлённый", "Замена батареи", "Итого 31 500 ₽", "Выше бюджета на 1 500 ₽",
 		"Максимум для торга — 27 500 ₽", `href="https://example.test/updated"`)
 	other := site.browser(t)
-	otherPage := request(t, other, "GET", site.URL, nil, http.StatusOK)
+	otherPage := request(t, other, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	foreign := formFrom(t, page, editPath)
 	foreign.Set("condition", "used")
 	foreign.Set("csrf", formFrom(t, otherPage, "/c/laptop/budget").Get("csrf"))
@@ -268,7 +268,7 @@ func TestPurchaseDecision(t *testing.T) {
 	edit.Set("condition", "used")
 	edit.Set("extra_cost", "30 000")
 	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/c/laptop#offer-1")
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Доплаты исчерпывают бюджет.")
 	if strings.Contains(page, "Максимум для торга") {
 		t.Fatal("an offer with extras exhausting the budget has a seller limit")
@@ -280,7 +280,7 @@ func TestPurchaseDecision(t *testing.T) {
 	edit.Set("source_url", "")
 	edit.Set("extra_note", "")
 	request(t, browser, "POST", site.URL+editPath, edit, http.StatusSeeOther, "/c/laptop#offer-1")
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, page, "Доплат нет", "Итого 29 000 ₽", "Максимум для торга — 30 000 ₽")
 	if strings.Contains(page, "Открыть объявление") {
 		t.Fatal("the cleared link is still shown")
@@ -288,7 +288,7 @@ func TestPurchaseDecision(t *testing.T) {
 
 	remove := formFrom(t, page, deletePath)
 	request(t, browser, "POST", site.URL+deletePath, remove, http.StatusSeeOther, "/c/laptop#offers-heading")
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	offerCount(t, page, 0)
 	add = formFrom(t, page, "/c/laptop/offers")
 	add.Set("title", "Lenovo IdeaPad")
@@ -296,7 +296,7 @@ func TestPurchaseDecision(t *testing.T) {
 	add.Set("price", "30000")
 	request(t, browser, "POST", site.URL+"/c/laptop/offers", add, http.StatusSeeOther, "/c/laptop#offer-2")
 	request(t, browser, "POST", site.URL+deletePath, remove, http.StatusNotFound)
-	page = request(t, browser, "GET", site.URL, nil, http.StatusOK)
+	page = request(t, browser, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	offerCount(t, page, 1)
 	contains(t, page, "Lenovo IdeaPad")
 }
@@ -306,7 +306,7 @@ func TestCategoryIsolationAndLegacyForms(t *testing.T) {
 	site, _ := openServer(t, filepath.Join(t.TempDir(), "categories.sqlite"), false)
 	first, second := site.browser(t), site.browser(t)
 	phonePage := request(t, first, "GET", site.URL+phone, nil, http.StatusOK)
-	laptopPage := request(t, first, "GET", site.URL, nil, http.StatusOK)
+	laptopPage := request(t, first, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, phonePage, `href="/c/phone" aria-current="page"`, "Бюджет на смартфон")
 	contains(t, laptopPage, `href="/c/laptop" aria-current="page"`, "Бюджет на ноутбук")
 	phoneBudget := formFrom(t, phonePage, phone+"/budget")
@@ -385,7 +385,7 @@ func TestCategoryIsolationAndLegacyForms(t *testing.T) {
 	edit.Set("condition", "used")
 	edit.Set("title", "Ноутбук после правки")
 	request(t, first, "POST", site.URL+legacyItem+"/edit", edit, http.StatusSeeOther, laptop+"#offer-1")
-	firstLaptop = request(t, first, "GET", site.URL, nil, http.StatusOK)
+	firstLaptop = request(t, first, "GET", site.URL+"/c/laptop", nil, http.StatusOK)
 	contains(t, firstLaptop, "Ноутбук после правки", `value="28 000"`)
 	remove := formFrom(t, firstLaptop, laptop+legacyItem+"/delete")
 	request(t, first, "POST", site.URL+legacyItem+"/delete", remove, http.StatusSeeOther, laptop+"#offers-heading")

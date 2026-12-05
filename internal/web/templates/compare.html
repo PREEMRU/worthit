@@ -17,6 +17,7 @@
       <a href="/c/laptop"{{if not $phone}} aria-current="page"{{end}}>Ноутбуки</a>
       <a href="/c/phone"{{if $phone}} aria-current="page"{{end}}>Смартфоны</a>
       <a href="/transfer">Перенос подборок</a>
+      <a class="start-over" href="/">Начать заново</a>
     </nav>
     {{$finalistID := .FinalistID}}
     {{if $finalistID}}<p class="hint"><a class="source" href="#offer-{{$finalistID}}">Перейти к финалисту</a></p>{{end}}

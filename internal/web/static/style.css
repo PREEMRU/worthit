@@ -149,3 +149,25 @@ fieldset { padding: 0; border: 0; margin-left: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .issued-link { margin-top: 16px; }
+
+.category-home { max-width: 720px; padding-top: clamp(36px, 10vh, 108px); }
+.category-home h1 { letter-spacing: -.035em; }
+.category-home h2 { margin: 28px 0 12px; }
+.category-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; }
+.category-options a {
+  display: flex;
+  align-items: center;
+  min-height: 76px;
+  padding: 18px 22px;
+  border: 1px solid #aeb9af;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--green);
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-underline-offset: .24em;
+}
+.category-options a:hover { background: #e6eee2; border-color: var(--green); }
+.categories .start-over { border: 1px solid #aeb9af; background: var(--surface); }
+.categories .start-over:hover { background: #e6eee2; }
+.pair-navigation { margin-top: 0; }
