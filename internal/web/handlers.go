@@ -66,6 +66,13 @@ func (f offerFields) FirstError() string {
 			}
 		}
 	}
+	if f.Build {
+		for _, name := range []string{"cpu_socket", "board_socket", "ram_type", "board_ram_type"} {
+			if f.Errors[name] != "" {
+				return name
+			}
+		}
+	}
 	return ""
 }
 

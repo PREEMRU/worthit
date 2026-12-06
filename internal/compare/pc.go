@@ -1,11 +1,13 @@
 package compare
 
 type PCSpecs struct {
-	Build                                    bool
-	CPU, GPU, Motherboard, PSU, Case, Cooler string
-	RAMModel, StorageModel                   string
-	RAMGB, StorageGB                         *int64
-	Prices                                   [8]*int64
+	Build                                         bool
+	CPU, GPU, Motherboard, PSU, Case, Cooler      string
+	RAMModel, StorageModel                        string
+	RAMGB, StorageGB                              *int64
+	Prices                                        [8]*int64
+	CPUSocket, BoardSocket, RAMType, BoardRAMType string
+	CompatibilityPresent                          bool
 }
 
 func (o Offer) IsBuild() bool {
@@ -53,4 +55,30 @@ func (c Category) Device() string {
 	default:
 		return "ноутбук"
 	}
+}
+
+type PCCompatibilityCheck struct {
+	Title, Left, Right, State string
+}
+
+func (s PCSpecs) CompatibilityChecks() []PCCompatibilityCheck {
+	if !s.Build {
+		return nil
+	}
+	checks := []PCCompatibilityCheck{
+		{Title: "Сокет процессора и платы", Left: s.CPUSocket, Right: s.BoardSocket},
+		{Title: "Тип памяти и платы", Left: s.RAMType, Right: s.BoardRAMType},
+	}
+	for i := range checks {
+		check := &checks[i]
+		switch {
+		case check.Left == "" || check.Right == "":
+			check.State = "unknown"
+		case check.Left != check.Right:
+			check.State = "mismatch"
+		default:
+			check.State = "match"
+		}
+	}
+	return checks
 }

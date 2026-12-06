@@ -134,6 +134,8 @@ func savedSpecValues(offer compare.Offer) map[string]string {
 		values["cpu"], values["gpu"] = specs.CPU, specs.GPU
 		values["motherboard"], values["psu"], values["pc_case"], values["cooler"] = specs.Motherboard, specs.PSU, specs.Case, specs.Cooler
 		values["ram_model"], values["storage_model"] = specs.RAMModel, specs.StorageModel
+		values["cpu_socket"], values["board_socket"] = specs.CPUSocket, specs.BoardSocket
+		values["ram_type"], values["board_ram_type"] = specs.RAMType, specs.BoardRAMType
 		integer("ram_gb", specs.RAMGB)
 		integer("storage_gb", specs.StorageGB)
 		for i, part := range pcParts {

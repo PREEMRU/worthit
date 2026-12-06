@@ -83,7 +83,7 @@
         {{if $pc}}
         <details class="add-panel build-panel"{{if and .Form.CreateKey .Form.Build}} open{{end}}>
           <summary><h2>Собрать свой ПК</h2></summary>
-          <form class="add" method="post" action="{{.CategoryPath}}/offers" data-pc-build>
+          <form class="add" method="post" action="{{.CategoryPath}}/offers" data-pc-build data-build-budget="{{rubles .Budget}}">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <input type="hidden" name="create_key" value="{{.BuildKey}}">
             {{template "offer-fields" .BuildFields}}
@@ -133,12 +133,12 @@
                   {{else}}<p class="hint">Доплаты — {{rubles .ExtraCost}} ₽</p>{{end}}
                   <p class="total">Итого {{rubles .Total}} ₽</p>
                 {{else}}
-                  <p class="hint">Доплаты нужно уточнить</p>
+                  <p class="hint">{{if .IsBuild}}Расходы на доставку и сборку не указаны{{else}}Доплаты нужно уточнить{{end}}</p>
                 {{end}}
                 {{if .ExtraNote}}<p class="hint">{{.ExtraNote}}</p>{{end}}
                 {{if $.Budget}}
                   <p class="status {{if lt .Total $.Budget}}under{{else if gt .Total $.Budget}}over{{end}}">
-                    {{status $.Budget .Total}}{{if not .ExtraCost}} по цене объявления{{end}}
+                    {{status $.Budget .Total}}{{if not .ExtraCost}}{{if .IsBuild}} по цене деталей{{else}} по цене объявления{{end}}{{end}}
                   </p>
                   {{if and .ExtraCost (not .IsBuild)}}
                     {{$limit := .SellerLimit $.Budget}}
@@ -146,7 +146,7 @@
                     {{else}}<p class="status over">Доплаты исчерпывают бюджет.</p>{{end}}
                   {{end}}
                 {{end}}
-                {{template "spec-summary" .}}
+                {{if .IsBuild}}{{template "pc-build-receipt" ($.EditFields .)}}{{template "pc-compat-saved" .PC}}{{else}}{{template "spec-summary" .}}{{end}}
                 {{template "seller-question" (sellerQuestion $.Category .)}}
                 {{if not .IsBuild}}
                 {{$negotiationConflict := and (eq $.Form.ConflictTarget "negotiation") (eq $.Form.ConflictID .ID)}}
@@ -204,7 +204,7 @@
                 <details {{if or (eq $.Form.DetailsID .ID) (eq $.Form.SpecsID .ID) $detailsConflict}}open{{end}}>
                   <summary>Изменить вариант</summary>
                   {{if $detailsConflict}}{{template "conflict-notice" $.Form.ConflictMessage}}{{end}}
-                  <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit"{{if .IsBuild}} data-pc-build{{end}}>
+                  <form class="edit" method="post" action="{{$.CategoryPath}}/offers/{{.ID}}/edit"{{if .IsBuild}} data-pc-build data-build-budget="{{rubles $.Budget}}"{{end}}>
                     <input type="hidden" name="csrf" value="{{$.CSRF}}">
                     <input type="hidden" name="version" value="{{if eq $.Form.DetailsID .ID}}{{$.Form.Version}}{{else}}{{.Version}}{{end}}">
                     {{template "offer-fields" ($.EditFields .)}}
@@ -249,6 +249,7 @@
           {{if .Build}}
             <input type="hidden" name="own_build" value="1">
             {{template "pc-build-fields" .}}
+            {{template "pc-compat-fields" .}}
           {{else}}
           <label for="{{.Prefix}}-price">Цена</label>
           <div class="money">
@@ -270,7 +271,7 @@
             {{if eq $firstError "sourceURL"}}autofocus {{end}}{{if index .Errors "sourceURL"}}aria-invalid="true" aria-describedby="{{.Prefix}}-source-error"{{end}}>
           {{with index .Errors "sourceURL"}}<p class="error" id="{{$.Prefix}}-source-error" role="alert">{{.}}</p>{{end}}
           {{end}}
-          <label for="{{.Prefix}}-extra-cost">Обязательные доплаты</label>
+          <label for="{{.Prefix}}-extra-cost">{{if .Build}}Доставка, сборка и другие расходы{{else}}Обязательные доплаты{{end}}</label>
           <div class="money">
             <input id="{{.Prefix}}-extra-cost" name="extra_cost" inputmode="numeric" value="{{.ExtraCost}}"
               {{if eq $firstError "extraCost"}}autofocus{{end}} aria-describedby="{{.Prefix}}-extra-hint{{if index .Errors "extraCost"}} {{.Prefix}}-extra-error{{end}}"
@@ -280,8 +281,8 @@
           <p class="hint" id="{{.Prefix}}-extra-hint">Пусто — нужно уточнить. 0 — доплат нет.</p>
           {{with index .Errors "extraCost"}}<p class="error" id="{{$.Prefix}}-extra-error" role="alert">{{.}}</p>{{end}}
           <label for="{{.Prefix}}-extra-note">За что доплата</label>
-          <input id="{{.Prefix}}-extra-note" name="extra_note" placeholder="Например, замена батареи" value="{{.ExtraNote}}"
+          <input id="{{.Prefix}}-extra-note" name="extra_note" placeholder="{{if .Build}}Например, доставка из двух магазинов{{else}}Например, замена батареи{{end}}" value="{{.ExtraNote}}"
             {{if eq $firstError "extraNote"}}autofocus {{end}}{{if index .Errors "extraNote"}}aria-invalid="true" aria-describedby="{{.Prefix}}-note-error"{{end}}>
           {{with index .Errors "extraNote"}}<p class="error" id="{{$.Prefix}}-note-error" role="alert">{{.}}</p>{{end}}
-          {{if not .Build}}{{template "spec-fields" .}}{{end}}
+          {{if .Build}}{{template "pc-build-budget" .}}{{else}}{{template "spec-fields" .}}{{end}}
 {{end}}

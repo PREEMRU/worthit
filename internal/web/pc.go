@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"worthbuying/internal/compare"
@@ -11,6 +12,23 @@ import (
 type pcPart struct {
 	Title, Main, Model, Price string
 	Optional                  bool
+}
+
+var pcSockets = []string{"AM3+", "AM4", "AM5", "FM2+", "LGA1150", "LGA1151", "LGA1155", "LGA1200", "LGA1700", "LGA1851", "LGA2011-3", "LGA2066", "TR4", "sTRX4", "sTR5"}
+var pcRAMTypes = []string{"DDR3", "DDR4", "DDR5"}
+
+type pcCompatibilityField struct {
+	Input   specInput
+	Options []string
+}
+
+func (f offerFields) BuildCompatibilityFields() []pcCompatibilityField {
+	return []pcCompatibilityField{
+		{f.SpecInput("cpu_socket", "Сокет процессора", "", ""), pcSockets},
+		{f.SpecInput("board_socket", "Сокет материнской платы", "", ""), pcSockets},
+		{f.SpecInput("ram_type", "Тип оперативной памяти", "", ""), pcRAMTypes},
+		{f.SpecInput("board_ram_type", "Тип памяти материнской платы", "", ""), pcRAMTypes},
+	}
 }
 
 var pcParts = [...]pcPart{
@@ -62,6 +80,19 @@ func (f *offerFields) readBuild(values url.Values) *compare.PCSpecs {
 		f.Errors["offerPrice"] = "Укажите комплектующие и их цены."
 		return nil
 	}
+	if values.Has("compatibility_present") {
+		offer.PC.CompatibilityPresent = true
+		destinations := []*string{&offer.PC.CPUSocket, &offer.PC.BoardSocket, &offer.PC.RAMType, &offer.PC.BoardRAMType}
+		for i, field := range f.BuildCompatibilityFields() {
+			value := values.Get(field.Input.Name)
+			f.SpecValues[field.Input.Name] = value
+			if value == "" || slices.Contains(field.Options, value) {
+				*destinations[i] = value
+			} else {
+				f.Errors[field.Input.Name] = "Выберите значение из списка или оставьте «Не знаю»."
+			}
+		}
+	}
 	var total int64
 	for i, part := range pcParts {
 		hasPart := strings.TrimSpace(f.SpecValues[part.Main]) != ""
@@ -85,6 +116,7 @@ func (f *offerFields) readBuild(values url.Values) *compare.PCSpecs {
 
 type buildPartFields struct {
 	Title              string
+	Optional           bool
 	Main, Model, Price specInput
 }
 
@@ -96,11 +128,8 @@ func (f offerFields) BuildParts() []buildPartFields {
 			label, mode = "Общий объём, ГБ", "numeric"
 		}
 		part := buildPartFields{
-			Title: p.Title, Main: f.SpecInput(p.Main, label, mode, ""),
+			Title: p.Title, Optional: p.Optional, Main: f.SpecInput(p.Main, label, mode, ""),
 			Price: f.SpecInput(p.Price, "Цена, ₽", "numeric", ""),
-		}
-		if p.Optional {
-			part.Title += " (необязательно)"
 		}
 		if p.Model != "" {
 			part.Model = f.SpecInput(p.Model, "Модель (необязательно)", "text", "")

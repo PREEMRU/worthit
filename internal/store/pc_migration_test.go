@@ -67,3 +67,43 @@ func TestDesktopMigrationKeepsExistingCollections(t *testing.T) {
 		t.Fatalf("foreign-key cascade after migration: %d rows, %v", count, err)
 	}
 }
+
+func TestPCCompatibilityMigrationKeepsBuild(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "pc-v7.sqlite")
+	old := legacyDatabase(t, path, "001_init.sql", "002_offer_details.sql", "003_categories.sql",
+		"004_personal_minimum.sql", "005_negotiation_status.sql", "006_purchase_followup.sql", "007_desktop.sql")
+	now := time.Now()
+	hash := [32]byte{8}
+	if _, err := old.Exec(`
+		INSERT INTO owners VALUES (1, ?, ?);
+		INSERT INTO comparisons(id, owner_id, category, budget_kop) VALUES (1, 1, 'pc', 5000000);
+		INSERT INTO offers(id, comparison_id, title, condition, price_kop, create_key)
+		VALUES (1, 1, 'Моя сборка', 'new', 4500000, 'abcdefghijklmnopqrstuv');
+		INSERT INTO pc_specs(offer_id, own_build, cpu, gpu, ram_gb, storage_gb, ram_model, storage_model, motherboard, psu, pc_case, cooler, part_prices)
+		VALUES (1, 1, 'Ryzen 5 5600', '', 32, 1000, 'Kingston', 'WD Blue', 'B550', '650 W', 'Fractal', '', '[1200000,800000,400000,400000,1000000,400000,300000,null]');
+	`, hash[:], now.Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	current, err := db.Load(ctx, hash, now, compare.PC)
+	if err != nil || len(current.Offers) != 1 || current.Budget != 5000000 {
+		t.Fatalf("previous build missing: %+v, %v", current, err)
+	}
+	offer := current.Offers[0]
+	if !offer.IsBuild() || offer.Price != 4500000 || offer.PC.Prices[0] == nil || *offer.PC.Prices[0] != 1200000 {
+		t.Fatalf("previous build changed: %+v", offer)
+	}
+	for _, check := range offer.PC.CompatibilityChecks() {
+		if check.State != "unknown" {
+			t.Fatalf("migration inferred unknown compatibility: %+v", check)
+		}
+	}
+}

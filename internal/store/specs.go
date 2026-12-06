@@ -26,7 +26,8 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 	}
 	if category == compare.PC {
 		query = common + `coalesce(own_build, 0), coalesce(cpu, ''), coalesce(gpu, ''), ram_gb, storage_gb,
-			coalesce(ram_model, ''), coalesce(storage_model, ''), coalesce(motherboard, ''), coalesce(psu, ''), coalesce(pc_case, ''), coalesce(cooler, ''), coalesce(part_prices, '')
+			coalesce(ram_model, ''), coalesce(storage_model, ''), coalesce(motherboard, ''), coalesce(psu, ''), coalesce(pc_case, ''), coalesce(cooler, ''), coalesce(part_prices, ''),
+			coalesce(cpu_socket, ''), coalesce(board_socket, ''), coalesce(ram_type, ''), coalesce(board_ram_type, '')
 			FROM offers LEFT JOIN pc_specs ON offer_id = offers.id` + list
 	}
 	rows, err := tx.QueryContext(ctx, query, args...)
@@ -45,7 +46,8 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 			&offer.SourceURL, &offer.ExtraCost, &offer.ExtraNote, &offer.NegotiationStatus, &offer.Finalist, &offer.InspectionNote}
 		switch category {
 		case compare.PC:
-			fields = append(fields, &pc.Build, &pc.CPU, &pc.GPU, &pc.RAMGB, &pc.StorageGB, &pc.RAMModel, &pc.StorageModel, &pc.Motherboard, &pc.PSU, &pc.Case, &pc.Cooler, &prices)
+			fields = append(fields, &pc.Build, &pc.CPU, &pc.GPU, &pc.RAMGB, &pc.StorageGB, &pc.RAMModel, &pc.StorageModel, &pc.Motherboard, &pc.PSU, &pc.Case, &pc.Cooler, &prices,
+				&pc.CPUSocket, &pc.BoardSocket, &pc.RAMType, &pc.BoardRAMType)
 		case compare.Phone:
 			fields = append(fields, &phone.StorageGB, &phone.RAMGB, &phone.BatteryHealthPct, &phone.ScreenHundredths,
 				&phone.OS, &phone.BatteryMAh, &phone.RefreshHz, &phone.ESIM)
@@ -78,6 +80,7 @@ func loadOffers(ctx context.Context, tx *sql.Tx, comparisonID int64, category co
 func saveSpecs(ctx context.Context, tx *sql.Tx, category compare.Category, id int64, offer compare.Offer) (bool, error) {
 	var result sql.Result
 	var err error
+	var compatibilityChanges int64
 	switch category {
 	case compare.Laptop:
 		specs := offer.Laptop
@@ -136,6 +139,18 @@ func saveSpecs(ctx context.Context, tx *sql.Tx, category compare.Category, id in
 				(excluded.cpu, excluded.gpu, excluded.ram_gb, excluded.storage_gb, excluded.ram_model, excluded.storage_model, excluded.motherboard, excluded.psu,
 				excluded.pc_case, excluded.cooler, excluded.part_prices)`, id, specs.Build, specs.CPU, specs.GPU,
 			specs.RAMGB, specs.StorageGB, specs.RAMModel, specs.StorageModel, specs.Motherboard, specs.PSU, specs.Case, specs.Cooler, string(prices))
+		if err == nil && specs.Build && specs.CompatibilityPresent {
+			compatibility, updateErr := tx.ExecContext(ctx, `
+				UPDATE pc_specs SET cpu_socket=NULLIF(?, ''), board_socket=NULLIF(?, ''),
+					ram_type=NULLIF(?, ''), board_ram_type=NULLIF(?, '')
+				WHERE offer_id = ? AND (coalesce(cpu_socket,''), coalesce(board_socket,''), coalesce(ram_type,''), coalesce(board_ram_type,'')) IS NOT (?, ?, ?, ?)`,
+				specs.CPUSocket, specs.BoardSocket, specs.RAMType, specs.BoardRAMType, id,
+				specs.CPUSocket, specs.BoardSocket, specs.RAMType, specs.BoardRAMType)
+			if updateErr != nil {
+				return false, updateErr
+			}
+			compatibilityChanges, err = compatibility.RowsAffected()
+		}
 
 	default:
 		return false, nil
@@ -144,5 +159,5 @@ func saveSpecs(ctx context.Context, tx *sql.Tx, category compare.Category, id in
 		return false, err
 	}
 	count, err := result.RowsAffected()
-	return count != 0, err
+	return count != 0 || compatibilityChanges != 0, err
 }

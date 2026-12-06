@@ -1,8 +1,8 @@
 {{define "pc-build-fields"}}
-  <p class="hint">Укажите цену каждой детали. Если она уже у вас, введите 0. Для охлаждения в комплекте и встроенной графики отдельная покупка не требуется.</p>
+  <p class="hint">Укажите цену каждой детали. Если она уже у вас, введите 0. Для охлаждения в комплекте и встроенной графики отдельная покупка не требуется. Совместимость деталей проверьте отдельно.</p>
   {{range .BuildParts}}
-    <fieldset class="build-part">
-      <legend>{{.Title}}</legend>
+    <fieldset class="build-part" data-build-part data-main="{{.Main.Name}}"{{if .Model.Name}} data-model="{{.Model.Name}}"{{end}}{{if .Optional}} data-optional{{end}}>
+      <legend>{{.Title}}{{if .Optional}} <span class="hint">(необязательно)</span>{{end}}</legend>
       {{template "spec-input" .Main}}
       {{if .Model.Name}}{{template "spec-input" .Model}}{{end}}
       {{with .Price}}
@@ -12,6 +12,74 @@
       {{end}}
     </fieldset>
   {{end}}
-  <p class="build-total">Сумма цен комплектующих <output data-build-total>{{if .Price}}{{.Price}} ₽{{else}}0 ₽{{end}}</output></p>
+
   {{with index .Errors "offerPrice"}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{end}}
+
+
+{{define "pc-build-budget"}}
+  <section class="build-preview" hidden data-build-preview aria-label="Расчёт стоимости сборки">
+    <dl>
+      <div><dt>Комплектующие</dt><dd data-build-total>0 ₽</dd></div>
+      <div><dt>Дополнительные расходы</dt><dd data-build-extras>Не указаны</dd></div>
+      <div class="build-final"><dt data-build-label>Промежуточный итог</dt><dd data-build-final>0 ₽</dd></div>
+    </dl>
+    <p class="build-preview-status" data-build-status role="status" aria-atomic="true"></p>
+  </section>
+  <noscript><p class="hint">Итог с дополнительными расходами появится в карточке после сохранения.</p></noscript>
+{{end}}
+
+{{define "pc-build-receipt"}}
+  <details class="build-receipt">
+    <summary>Комплектующие и цены</summary>
+    <dl>
+      {{range .BuildParts}}{{if .Price.Value}}
+      <div>
+        <dt><strong>{{.Title}}</strong><span>{{.Main.Value}}{{if .Model.Name}} ГБ{{with .Model.Value}} · {{.}}{{end}}{{end}}</span></dt>
+        <dd>{{.Price.Value}} ₽</dd>
+      </div>
+      {{end}}{{end}}
+    </dl>
+  </details>
+{{end}}
+
+
+{{define "pc-compat-fields"}}
+  <fieldset class="build-part build-compat">
+    <legend>Базовая совместимость</legend>
+    <p class="hint">Необязательно. Возьмите сокет и тип памяти из спецификаций точных моделей, включая версию платы.</p>
+    <input type="hidden" name="compatibility_present" value="1">
+    <div class="build-compat-fields">
+      {{range .BuildCompatibilityFields}}
+      <div>
+        <label for="{{.Input.ID}}">{{.Input.Label}}</label>
+        <select id="{{.Input.ID}}" name="{{.Input.Name}}"{{template "spec-attributes" .Input}}>
+          <option value="">Не знаю / нет в списке</option>
+          {{$selected := .Input.Value}}
+          {{range .Options}}<option{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{template "spec-help" .Input}}
+      </div>
+      {{end}}
+    </div>
+    <div class="build-compat-live" data-compat-live hidden role="status" aria-atomic="true">
+      <p data-compat-sockets></p>
+      <p data-compat-memory></p>
+    </div>
+    <p class="hint">Совпадение этих полей не заменяет проверку поддержки процессора и версии BIOS, формата модулей и других деталей.</p>
+  </fieldset>
+{{end}}
+
+{{define "pc-compat-saved"}}
+  <details class="build-receipt">
+    <summary>Проверка сокета и памяти</summary>
+    <ul class="build-compat-live">
+      {{range .CompatibilityChecks}}
+      <li data-state="{{.State}}">{{.Title}}:
+        {{if eq .State "unknown"}}уточнить{{else if eq .State "mismatch"}}не совпадают ({{.Left}} и {{.Right}}){{else}}совпадают ({{.Left}}){{end}}.
+      </li>
+      {{end}}
+    </ul>
+    <p class="hint">Проверены только указанные параметры, не вся сборка.</p>
+  </details>
 {{end}}
